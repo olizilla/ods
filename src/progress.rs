@@ -1481,7 +1481,7 @@ mod tests {
                     what: "fetching manifest from ods.fyi…".to_string(),
                 },
                 dataset: Some("ods-data/2026-08-28_0.1.0"),
-                verified: "sha256 from releases.json",
+                verified: "sha256 from releases.v2.json",
                 linked: Some(ReleaseBlockLink {
                     target: "releases/2026-08-28",
                     unchanged: false,
@@ -1508,7 +1508,7 @@ mod tests {
                     eta: Some(Duration::from_secs(4)),
                 },
                 dataset: Some("ods-data/2026-08-28_0.1.0"),
-                verified: "sha256 from releases.json",
+                verified: "sha256 from releases.v2.json",
                 linked: Some(ReleaseBlockLink {
                     target: "releases/2026-08-28",
                     unchanged: false,
@@ -1532,7 +1532,7 @@ mod tests {
                     elapsed: Duration::from_millis(4100),
                 },
                 dataset: Some("ods-data/2026-08-28_0.1.0"),
-                verified: "sha256 from releases.json",
+                verified: "sha256 from releases.v2.json",
                 linked: Some(ReleaseBlockLink {
                     target: "releases/2026-08-28",
                     unchanged: false,
@@ -1543,7 +1543,7 @@ mod tests {
                 expected: vec![
                     "  2026-08-28    ████████████████████  27MB   6 files  from ods.fyi  in 4.1s",
                     "  dataset       ods-data/2026-08-28_0.1.0",
-                    "  verified      sha256 from releases.json",
+                    "  verified      sha256 from releases.v2.json",
                     "  linked        current → releases/2026-08-28",
                 ],
             },
@@ -1556,7 +1556,7 @@ mod tests {
                     elapsed: Duration::from_millis(6300),
                 },
                 dataset: Some("ods-data/2026-08-28_0.1.0"),
-                verified: "sha256 from releases.json",
+                verified: "sha256 from releases.v2.json",
                 linked: Some(ReleaseBlockLink {
                     target: "releases/2026-08-28",
                     unchanged: false,
@@ -1567,7 +1567,7 @@ mod tests {
                 expected: vec![
                     "  2026-08-28    ████████████████████  27MB   6 files  from 2 mirrors  in 6.3s",
                     "  dataset       ods-data/2026-08-28_0.1.0",
-                    "  verified      sha256 from releases.json",
+                    "  verified      sha256 from releases.v2.json",
                     "  linked        current → releases/2026-08-28",
                 ],
             },
@@ -1578,7 +1578,7 @@ mod tests {
                 file_count: 6,
                 state: ReleaseBlockState::Cached,
                 dataset: Some("ods-data/2026-08-28_0.1.0"),
-                verified: "sha256 from releases.json",
+                verified: "sha256 from releases.v2.json",
                 linked: Some(ReleaseBlockLink {
                     target: "releases/2026-08-28",
                     unchanged: true,
@@ -1589,7 +1589,7 @@ mod tests {
                 expected: vec![
                     "  2026-08-28    ████████████████████  27MB   6 files  cached",
                     "  dataset       ods-data/2026-08-28_0.1.0",
-                    "  verified      sha256 from releases.json",
+                    "  verified      sha256 from releases.v2.json",
                     "  linked        current → releases/2026-08-28 (unchanged)",
                 ],
             },

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ods.fyi/schema/releases.v1.json",
+  "$schema": "https://ods.fyi/schema/releases.v2.json",
   "name": "ods-data",
   "source": {
     "title": "NHS Organisation Data Service XML Data",

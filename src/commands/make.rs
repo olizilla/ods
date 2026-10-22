@@ -44,7 +44,7 @@ pub enum MakeCommand {
     /// Write the OCI image layout for a compiled release, for publishing
     Oci(crate::commands::make_oci::Args),
 
-    /// Cut and validate a publishable release row for data/releases.json
+    /// Cut and validate a publishable release row for data/releases.v2.json
     Release(crate::commands::make_release::Args),
 
     /// Write datapackage.json, the release's Data Package view, from its Parquet files

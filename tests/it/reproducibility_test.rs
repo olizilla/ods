@@ -145,13 +145,13 @@ fn test_real_trud_parquet_hash_stability() {
         assert_eq!(hash1, hash2, "File {} diverged across contexts", file_name);
     }
 
-    // Compare built manifest digest with the digest recorded in data/releases.json
+    // Compare built manifest digest with the digest recorded in data/releases.v2.json
     let record = ods::provenance::read_release(tmp1.path()).unwrap();
     let facts = record.facts().expect("the build carries provenance");
     let date = facts.release_date.as_str();
     let version = facts.dataset_version.clone();
 
-    let releases_json_path = PathBuf::from("data/releases.json");
+    let releases_json_path = PathBuf::from("data/releases.v2.json");
     let index = if releases_json_path.exists() {
         let content = std::fs::read_to_string(&releases_json_path).unwrap();
         ods::index::OdsReleaseIndex::from_slice(content.as_bytes()).ok()

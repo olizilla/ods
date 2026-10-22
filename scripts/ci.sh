@@ -180,7 +180,7 @@ smoke() {
     local zip_size; zip_size=$(wc -c < "$zip" | tr -d ' ')
     cat <<EOF > "$index"
 {
-  "\$schema": "https://ods.fyi/schema/releases.v1.json",
+  "\$schema": "https://ods.fyi/schema/releases.v2.json",
   "name": "ods-data",
   "source": {
     "title": "NHS Organisation Data Service XML Data",
@@ -215,7 +215,7 @@ EOF
 # Rebuilds the newest dataset published at this build's dataset version from its kept archive
 # (nhs-ods-xml), and compares the manifest digest with the one recorded for it, so a change to the
 # bytes without a dataset version bump fails here instead of at the pull request that caused it
-# (docs/tests.md D5). CI_REPRODUCE_INDEX reads another index in place of data/releases.json — this
+# (docs/tests.md D5). CI_REPRODUCE_INDEX reads another index in place of data/releases.v2.json — this
 # brief's acceptance points it at a candidate.json from a rehearsal run. CI_REPRODUCE_ARCHIVE names a
 # local directory holding the release's four NHS files (a release's trud/, say) to build from in
 # place of pulling nhs-ods-xml, for a rehearsal with no registry credential.
@@ -228,7 +228,7 @@ EOF
 # minute on a full release when this was written, so there's no --release fallback (yet) — if a
 # future release makes that too slow, build --release for this step alone and report both times.
 reproduce() {
-  local index="${CI_REPRODUCE_INDEX:-data/releases.json}"
+  local index="${CI_REPRODUCE_INDEX:-data/releases.v2.json}"
   local dataset_version
   # data/datapackage.json is the committed schema snapshot, and its `version` is the plain
   # dataset version (0.1.0), never a release's <date>_<version>. schema_contract_test keeps it

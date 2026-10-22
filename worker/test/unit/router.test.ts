@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import worker, { pathToKey, clearManifestCache, sha256Hex } from '../../src/index';
+import worker, { pathToKey, matchNamedPath, clearManifestCache, sha256Hex } from '../../src/index';
 import { env } from 'cloudflare:test';
 // The page is built from these figures, so it names this release's date.
 import siteRelease from '../../../site/src/data/release.json';
@@ -8,6 +8,13 @@ describe('Router & Path-to-Key Mapping', () => {
   it('maps /releases.json to releases.json', () => {
     expect(pathToKey('/releases.json')).toBe('releases.json');
     expect(pathToKey('releases.json')).toBe('releases.json');
+  });
+
+  it('maps /releases.v2.json to releases.v2.json, never to a dataset file', () => {
+    expect(pathToKey('/releases.v2.json')).toBe('releases.v2.json');
+    expect(pathToKey('releases.v2.json')).toBe('releases.v2.json');
+    expect(matchNamedPath('/releases.v2.json')).toBeNull();
+    expect(matchNamedPath('/releases.json')).toBeNull();
   });
 
   it('maps blobs with sha256: to sha256/', () => {
@@ -98,6 +105,48 @@ describe('Router & Path-to-Key Mapping', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('public, max-age=300');
     expect(res.headers.get('content-type')).toContain('image/png');
+  });
+});
+
+describe('The release indexes: releases.v2.json, the live one, beside the frozen releases.json', () => {
+  const v2 = '{"$schema":"https://ods.fyi/schema/releases.v2.json","releases":[]}';
+  const v1 = '{"$schema":"https://ods.fyi/schema/releases.v1.json","releases":[]}';
+
+  beforeEach(async () => {
+    await env.BUCKET.put('releases.v2.json', new TextEncoder().encode(v2));
+    await env.BUCKET.put('releases.json', new TextEncoder().encode(v1));
+  });
+
+  it('serves GET /releases.v2.json from R2 as uploaded, with application/json and no-cache', async () => {
+    const res = await worker.fetch(new Request('https://ods.fyi/releases.v2.json'), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    expect(res.headers.get('cache-control')).toBe('no-cache');
+    expect(await res.text()).toBe(v2);
+  });
+
+  it('still serves GET /releases.json as uploaded, for ods 0.2.3 and earlier', async () => {
+    const res = await worker.fetch(new Request('https://ods.fyi/releases.json'), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-cache');
+    expect(await res.text()).toBe(v1);
+  });
+
+  it('serves /schema/releases.v2.json with application/schema+json and immutable cache-control', async () => {
+    const res = await worker.fetch(new Request('https://ods.fyi/schema/releases.v2.json'), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/schema+json');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    const json = (await res.json()) as { $id: string; properties: { $schema: { const: string } } };
+    expect(json.$id).toBe('https://ods.fyi/schema/releases.v2.json');
+    expect(json.properties.$schema.const).toBe('https://ods.fyi/schema/releases.v2.json');
+  });
+
+  it('still serves /schema/releases.v1.json, unchanged', async () => {
+    const res = await worker.fetch(new Request('https://ods.fyi/schema/releases.v1.json'), env);
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { $id: string };
+    expect(json.$id).toBe('https://ods.fyi/schema/releases.v1.json');
   });
 });
 

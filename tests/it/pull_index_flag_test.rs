@@ -20,7 +20,7 @@ fn sample_release_index() -> OdsReleaseIndex {
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.1", "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0")],
+        &[("0.2.1", "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0")],
     )])
 }
 
@@ -178,7 +178,7 @@ fn test_index_flag_file_path_list() {
     assert!(output.status.success(), "Command must exit 0");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("2026-07-31"), "stdout should list 2026-07-31");
-    assert!(stdout.contains("1.0.1"), "stdout should list 1.0.1");
+    assert!(stdout.contains("0.2.1"), "stdout should list 0.2.1");
 }
 
 #[test]
@@ -203,7 +203,7 @@ fn test_index_flag_http_url_list() {
     assert!(output.status.success(), "Command must exit 0");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("2026-07-31"), "stdout should list 2026-07-31");
-    assert!(stdout.contains("1.0.1"), "stdout should list 1.0.1");
+    assert!(stdout.contains("0.2.1"), "stdout should list 0.2.1");
 }
 
 // ----------------------------------------------------------------------------
@@ -252,7 +252,7 @@ fn test_index_flag_cannot_parse_error_verbatim() {
     assert!(!output.status.success(), "Command must exit non-zero on unparseable index");
     let stderr = String::from_utf8_lossy(&output.stderr);
     let expected_line1 = "✖ Cannot parse release index './notjson.txt' as an ODS release index";
-    let expected_line2 = "  Expected $schema https://ods.fyi/schema/releases.v1.json";
+    let expected_line2 = "  Expected $schema https://ods.fyi/schema/releases.v2.json";
     assert!(
         stderr.contains(expected_line1),
         "stderr must contain line 1 verbatim: '{}', got: {}",
@@ -345,7 +345,7 @@ fn test_index_flag_env_var_and_flag_precedence() {
     // 2. When both ODS_RELEASE_INDEX_URL and --index are set, --index wins: the pull
     // completes from the file's own mirror, and the block's `verified` row names the
     // file, not the (unreachable) env var URL.
-    let (manifest_digest, total_size, routes) = build_pull_fixture(tmp.path(), "2026-07-31", "1.0.1");
+    let (manifest_digest, total_size, routes) = build_pull_fixture(tmp.path(), "2026-07-31", "0.2.1");
     let (base_url, stop_oci) = run_routed_mock_server(routes);
 
     let mut index = sample_release_index();
@@ -394,12 +394,12 @@ fn test_supplied_index_resolves_and_pulls_absent_release() -> Result<()> {
     let prov_bytes = serde_json::to_vec_pretty(&prov)?;
     let prov_sha = format!("sha256:{:x}", sha2::Sha256::digest(&prov_bytes));
 
-    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "1.0.1", "sample orgs parquet bytes");
+    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "0.2.1", "sample orgs parquet bytes");
     let orgs_sha = format!("sha256:{:x}", sha2::Sha256::digest(&orgs_bytes));
 
     let dp = serde_json::json!({
         "name": "ods",
-        "version": "1.0.1",
+        "version": "0.2.1",
         "resources": []
     });
     let dp_bytes = serde_json::to_vec_pretty(&dp)?;
@@ -418,7 +418,7 @@ fn test_supplied_index_resolves_and_pulls_absent_release() -> Result<()> {
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.1", &manifest_digest)],
+        &[("0.2.1", &manifest_digest)],
     )]);
 
     let index_file = tmp.path().join("supplied_index.json");
@@ -466,7 +466,7 @@ fn test_supplied_index_selects_and_does_not_merge_or_reject_differing_digest() {
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.1", custom_digest)],
+        &[("0.2.1", custom_digest)],
     )]);
 
     let custom_file = tmp.path().join("custom_index.json");
@@ -524,7 +524,7 @@ fn test_pull_index_flag_does_not_mutate_cached_workspace_index() -> Result<()> {
     for ds in &mut supplied_index.releases[0].datasets {
         ds.version = format!("2026-08-31_{}", ds.dataset_version());
     }
-    let supplied_file = tmp.path().join("supplied_releases.json");
+    let supplied_file = tmp.path().join("supplied_index.json");
     fs::write(&supplied_file, serde_json::to_vec_pretty(&supplied_index)?)?;
 
     let output = ods_binary()
@@ -553,15 +553,15 @@ fn test_ods_release_index_url_is_used_and_saves_exact_bytes_and_names_it_verifie
     // URL needs the port before the index bytes are built.
     let (listener, base_url) = bind_routed_mock_server();
 
-    let (manifest_digest, total_size, mut routes) = build_pull_fixture(tmp.path(), "2026-07-31", "1.0.1");
+    let (manifest_digest, total_size, mut routes) = build_pull_fixture(tmp.path(), "2026-07-31", "0.2.1");
     let mut index = sample_release_index();
     index.mirrors = vec![ods::index::MirrorEntry { url: format!("{}/v2/ods-data", base_url) }];
     index.releases[0].datasets[0].manifest_digest = manifest_digest;
     index.releases[0].datasets[0].bytes = total_size;
     let index_bytes = serde_json::to_vec_pretty(&index)?;
-    routes.insert("/releases.json".to_string(), index_bytes.clone());
+    routes.insert("/releases.v2.json".to_string(), index_bytes.clone());
 
-    let index_url = format!("{}/releases.json", base_url);
+    let index_url = format!("{}/releases.v2.json", base_url);
     let stop_server = serve_routed_mock_server(listener, routes);
 
     let output = ods_binary()
@@ -646,7 +646,7 @@ fn test_pull_list_json_speaks_the_index_vocabulary() {
         items,
         serde_json::json!([{
             "source_version": "2026-07-31",
-            "version": "2026-07-31_1.0.1",
+            "version": "2026-07-31_0.2.1",
             "status": "remote",
             "manifest_digest": "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0"
         }])

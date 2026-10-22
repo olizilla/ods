@@ -855,7 +855,7 @@ fn test_trud_audit_refuses_unprovenanced_release() {
     let rel_2026 = releases_dir.join("2026-07-31");
     fs::create_dir_all(&rel_2026).unwrap();
 
-    // A Parquet file built without provenance, and a releases.json marker so workspace is valid
+    // A Parquet file built without provenance, and a releases.v2.json marker so workspace is valid
     ods::commands::parquet::write_stub_parquet(
         &rel_2026.join("orgs.parquet"),
         None,

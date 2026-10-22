@@ -2,18 +2,31 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+/// The release index's `$schema`, which this ods writes. v2 has v1's shape, and may list dataset
+/// versions newer than a given ods reads (docs/tests.md R8).
+pub const RELEASES_SCHEMA_V2_URL: &str = "https://ods.fyi/schema/releases.v2.json";
+/// The frozen index's `$schema`: `data/releases.json`, which ods 0.2.3 and earlier read and which
+/// lists dataset 0.2.x only. This ods still reads an index in it, from `--index` or
+/// `ODS_RELEASE_INDEX_URL`.
 pub const RELEASES_SCHEMA_V1_URL: &str = "https://ods.fyi/schema/releases.v1.json";
-pub const RELEASES_JSON: &str = include_str!("../data/releases.json");
-pub const BAKED_RELEASES_JSON_BYTES: &[u8] = include_bytes!("../data/releases.json");
+pub const RELEASES_JSON: &str = include_str!("../data/releases.v2.json");
+pub const BAKED_RELEASES_JSON_BYTES: &[u8] = include_bytes!("../data/releases.v2.json");
+/// The workspace's cache of the index, and the file that marks a directory as a workspace. It
+/// holds whichever index ods last fetched: this ods reads v1 or v2 from it, and writes v2.
 pub const RELEASES_JSON_FILENAME: &str = "_releases.json";
 
+/// Whether `schema` is a release index `$schema` this ods reads: v2, or the frozen v1.
+pub fn is_readable_schema(schema: &str) -> bool {
+    schema == RELEASES_SCHEMA_V2_URL || schema == RELEASES_SCHEMA_V1_URL
+}
+
 /// A debug build reads its built-in index from the file this variable names, when it is set, so a
-/// test's results don't depend on which releases `data/releases.json` holds. A release build has no
-/// code that reads it.
+/// test's results don't depend on which releases `data/releases.v2.json` holds. A release build
+/// has no code that reads it.
 #[cfg(debug_assertions)]
 pub const BAKED_INDEX_OVERRIDE_VAR: &str = "ODS_TEST_BAKED_INDEX";
 
-/// The bytes of the built-in index: `data/releases.json` as compiled in, or, in a debug build with
+/// The bytes of the built-in index: `data/releases.v2.json` as compiled in, or, in a debug build with
 /// `ODS_TEST_BAKED_INDEX` set, the bytes of the file it names (an error naming the variable when
 /// that file cannot be read). The bytes are not validated here; `OdsReleaseIndex::baked` does that.
 pub fn baked_index_bytes() -> Result<std::borrow::Cow<'static, [u8]>> {
@@ -63,7 +76,7 @@ pub struct OdsReleaseIndex {
 impl Default for OdsReleaseIndex {
     fn default() -> Self {
         Self {
-            schema: RELEASES_SCHEMA_V1_URL.to_string(),
+            schema: RELEASES_SCHEMA_V2_URL.to_string(),
             name: crate::datapackage::NAME.to_string(),
             source: IndexSource {
                 title: crate::provenance::SOURCE_TITLE.to_string(),
@@ -183,6 +196,11 @@ impl Dataset {
     /// The dataset version parsed as SemVer, `(0, 0, 0)` when it doesn't parse, for ordering.
     pub fn semver(&self) -> (u64, u64, u64) {
         parse_semver(self.dataset_version()).unwrap_or((0, 0, 0))
+    }
+
+    /// Whether this ods reads this dataset: `reads` for this build's `DATASET_VERSION`.
+    pub fn is_readable(&self) -> bool {
+        reads(crate::datapackage::DATASET_VERSION, self.dataset_version())
     }
 }
 
@@ -308,7 +326,7 @@ impl OdsReleaseIndex {
         Ok(())
     }
 
-    /// Loads and validates the built-in ("baked") release index: `data/releases.json` as compiled
+    /// Loads and validates the built-in ("baked") release index: `data/releases.v2.json` as compiled
     /// in. A debug build reads the file named by `ODS_TEST_BAKED_INDEX` instead when that is set
     /// (see `baked_index_bytes`).
     pub fn baked() -> Result<Self> {
@@ -317,7 +335,7 @@ impl OdsReleaseIndex {
             return Self::baked_from_override(&path);
         }
         let index = Self::from_slice(BAKED_RELEASES_JSON_BYTES)
-            .context("Failed to parse baked data/releases.json")?;
+            .context("Failed to parse baked data/releases.v2.json")?;
         index.validate()?;
         Ok(index)
     }
@@ -357,7 +375,7 @@ impl OdsReleaseIndex {
     }
 
     /// Validates the release index against structural invariants:
-    /// - $schema is exactly https://ods.fyi/schema/releases.v1.json
+    /// - $schema is https://ods.fyi/schema/releases.v2.json, or the frozen releases.v1.json
     /// - name is a lower-case slug; source.title and source.path are present
     /// - source.signing_key_fingerprints, when present, has at least one entry, each 40
     ///   upper-case hex characters, no duplicates
@@ -368,9 +386,10 @@ impl OdsReleaseIndex {
     /// - each manifest_digest is sha256: plus 64 lower-case hex characters, bytes > 0
     /// - each tool_version parses with parse_semver and each tool_git_sha is 40 lower-case hex characters
     pub fn validate(&self) -> Result<()> {
-        if self.schema != RELEASES_SCHEMA_V1_URL {
+        if !is_readable_schema(&self.schema) {
             bail!(
-                "Invalid $schema: expected '{}', got '{}'",
+                "Invalid $schema: expected '{}' (or the frozen '{}'), got '{}'",
+                RELEASES_SCHEMA_V2_URL,
                 RELEASES_SCHEMA_V1_URL,
                 self.schema
             );
@@ -681,18 +700,29 @@ impl OdsReleaseIndex {
         })
     }
 
-    /// Resolves the release and dataset to install:
-    /// - requested source version, or the newest release with a non-withdrawn dataset
-    /// - within it, the highest dataset version
+    /// Resolves the release and dataset to install, choosing through `select_dataset`:
+    /// - requested source version, or the newest release with a non-withdrawn dataset this ods
+    ///   reads
+    /// - within it, the highest dataset version this ods reads
+    /// - a release passed over on the way, withdrawn or with every dataset newer than this ods
+    ///   reads, is in `skipped`
     /// - a requested release with no datasets is refused, saying so: the index records it (for a
     ///   known source issue, say) but has published nothing built from it.
+    /// - a requested release whose datasets are all newer than this ods reads is refused, naming
+    ///   the upgrade.
     pub fn resolve(&self, requested_date: Option<&str>) -> Result<ResolvedRelease<'_>> {
         match requested_date {
             Some(date) => {
                 let release = self.release(date).ok_or_else(|| {
                     anyhow::anyhow!("Release date '{}' is not known to the release index", date)
                 })?;
-                let (dataset, _) = select_dataset(release).ok_or_else(|| no_dataset_yet(release))?;
+                let (dataset, _) = select_dataset(release).ok_or_else(|| {
+                    if release.datasets.is_empty() {
+                        no_dataset_yet(release)
+                    } else {
+                        needs_a_newer_ods(release)
+                    }
+                })?;
                 Ok(ResolvedRelease {
                     release,
                     dataset,
@@ -700,14 +730,16 @@ impl OdsReleaseIndex {
                 })
             }
             None => {
-                let mut skipped = Vec::new();
-                let mut had_any_datasets = false;
+                let mut skipped: Vec<(&Release, &Dataset)> = Vec::new();
 
                 for release in &self.releases {
                     let Some((dataset, is_withdrawn)) = select_dataset(release) else {
+                        // Datasets, but none this ods reads: passed over, naming the newest.
+                        if let Some(newest) = release.datasets.iter().max_by_key(|d| d.semver()) {
+                            skipped.push((release, newest));
+                        }
                         continue;
                     };
-                    had_any_datasets = true;
 
                     if is_withdrawn {
                         skipped.push((release, dataset));
@@ -720,14 +752,28 @@ impl OdsReleaseIndex {
                     }
                 }
 
-                if had_any_datasets {
-                    bail!("Every release in the index is withdrawn\n  See them: ods pull --list");
-                } else {
+                let newer = skipped.iter().filter(|(_, d)| !d.is_readable()).count();
+                if skipped.is_empty() {
                     bail!("Release index contains no releases");
+                } else if newer == 0 {
+                    bail!("Every release in the index is withdrawn\n  See them: ods pull --list");
+                } else if newer == skipped.len() {
+                    bail!("Every release in the index needs a newer ods\n  Upgrade: {UPGRADE_COMMAND}\n  See them: ods pull --list");
+                } else {
+                    bail!("Every release in the index is withdrawn or needs a newer ods\n  Upgrade: {UPGRADE_COMMAND}\n  See them: ods pull --list");
                 }
             }
         }
     }
+}
+
+/// The refusal for a requested release whose datasets are all newer than this ods reads.
+fn needs_a_newer_ods(release: &Release) -> anyhow::Error {
+    anyhow::anyhow!(
+        "✖ {}\n  Upgrade: {}\n  Or pull an earlier release: ods pull --list",
+        only_published_as(release),
+        UPGRADE_COMMAND
+    )
 }
 
 /// The refusal for a release the index records with no dataset built from it yet: its known
@@ -742,30 +788,68 @@ fn no_dataset_yet(release: &Release) -> anyhow::Error {
     anyhow::anyhow!(message)
 }
 
-/// Selects the preferred dataset for a release:
+/// The command that upgrades `ods`, as the README installs it.
+pub const UPGRADE_COMMAND: &str = "brew upgrade olizilla/tap/ods";
+
+/// Whether an `ods` built for dataset version `build` reads dataset version `dataset`: the
+/// dataset's major is no higher than the build's, where below 1.0 the minor counts as the major
+/// (docs/tests.md R8). A `0.2.0` build reads `0.0.x` to `0.2.x`; a `1.4.0` build reads every
+/// `0.x` and `1.x`. A version that isn't SemVer is never read.
+pub fn reads(build: &str, dataset: &str) -> bool {
+    fn major((major, minor, _): (u64, u64, u64)) -> (u64, u64) {
+        if major == 0 {
+            (0, minor)
+        } else {
+            (major, 0)
+        }
+    }
+    match (parse_semver(build), parse_semver(dataset)) {
+        (Ok(build), Ok(dataset)) => major(dataset) <= major(build),
+        _ => false,
+    }
+}
+
+/// Selects the preferred dataset for a release, from those this ods reads (`Dataset::is_readable`):
 /// - the highest dataset version not withdrawn, if any, returning `Some((dataset, false))`
 /// - otherwise the highest withdrawn one, returning `Some((dataset, true))`
-/// - `None` if the release has no datasets
+/// - `None` if the release has no dataset this ods reads
 pub fn select_dataset(release: &Release) -> Option<(&Dataset, bool)> {
-    if release.datasets.is_empty() {
-        return None;
+    let readable = || release.datasets.iter().filter(|d| d.is_readable());
+    if let Some(ds) = readable().filter(|d| !d.is_withdrawn()).max_by_key(|d| d.semver()) {
+        return Some((ds, false));
     }
+    readable().max_by_key(|d| d.semver()).map(|ds| (ds, true))
+}
 
-    if let Some(ds) = release
-        .datasets
-        .iter()
-        .filter(|d| !d.is_withdrawn())
-        .max_by_key(|d| d.semver())
-    {
-        Some((ds, false))
-    } else {
-        let ds = release
-            .datasets
-            .iter()
-            .max_by_key(|d| d.semver())
-            .expect("datasets is non-empty");
-        Some((ds, true))
+/// A release's datasets newer than this ods reads, not withdrawn, oldest first: what `ods pull`
+/// names beside a release it pulls at an older dataset version.
+fn newer_datasets(release: &Release) -> Vec<&Dataset> {
+    release.datasets.iter().filter(|d| !d.is_readable() && !d.is_withdrawn()).collect()
+}
+
+/// `dataset 0.3.0, which needs a newer ods`, or `datasets 0.3.0 and 0.4.0, which need a newer
+/// ods`: how `ods pull` names datasets newer than it reads.
+fn newer_datasets_phrase(datasets: &[&Dataset]) -> String {
+    let versions: Vec<&str> = datasets.iter().map(|d| d.dataset_version()).collect();
+    match versions.as_slice() {
+        [one] => format!("dataset {one}, which needs a newer ods"),
+        [rest @ .., last] => format!("datasets {} and {last}, which need a newer ods", rest.join(", ")),
+        [] => "no dataset".to_string(),
     }
+}
+
+/// `2026-10-23 is only published as dataset 0.3.0, which needs a newer ods`: a release with no
+/// dataset this ods reads, as `ods pull` passes it over or refuses it.
+pub fn only_published_as(release: &Release) -> String {
+    let datasets: Vec<&Dataset> = release.datasets.iter().collect();
+    format!("{} is only published as {}", release.source.version, newer_datasets_phrase(&datasets))
+}
+
+/// `2026-09-25 is also published as dataset 0.3.0, which needs a newer ods`: a release `ods pull`
+/// installs at a dataset version it reads, when the release has newer ones. `None` when it hasn't.
+pub fn also_published_as(release: &Release) -> Option<String> {
+    let newer = newer_datasets(release);
+    (!newer.is_empty()).then(|| format!("{} is also published as {}", release.source.version, newer_datasets_phrase(&newer)))
 }
 
 #[cfg(test)]
@@ -853,6 +937,17 @@ mod tests {
         assert!(idx.validate().is_ok());
     }
 
+    // This ods writes v2, and reads v1 too: --index and ODS_RELEASE_INDEX_URL still take the
+    // frozen index ods 0.2.3 and earlier read.
+    #[test]
+    fn test_writes_v2_and_reads_v1() {
+        assert_eq!(OdsReleaseIndex::default().schema, RELEASES_SCHEMA_V2_URL);
+        let mut idx = valid_test_index();
+        assert_eq!(idx.schema, RELEASES_SCHEMA_V2_URL);
+        idx.schema = RELEASES_SCHEMA_V1_URL.to_string();
+        assert!(idx.validate().is_ok());
+    }
+
     #[test]
     fn test_validate_accepts_a_source_that_signs_nothing() {
         let mut idx = valid_test_index();
@@ -873,7 +968,7 @@ mod tests {
         let cases = vec![
             TestCase {
                 name: "wrong $schema",
-                mutate: |idx| idx.schema = "https://ods.fyi/schema/releases.v2.json".to_string(),
+                mutate: |idx| idx.schema = "https://ods.fyi/schema/releases.v3.json".to_string(),
                 expected_field: "$schema",
             },
             TestCase {
@@ -1103,6 +1198,25 @@ mod tests {
         assert_eq!(ds.semver(), (0, 2, 0));
     }
 
+    // R8: an ods reads dataset versions up to its own major, and below 1.0 the minor is the major.
+    #[test]
+    fn test_reads_up_to_its_own_major_with_the_minor_as_the_major_below_1_0() {
+        let cases = [
+            ("0.2.0", "0.1.0", true),
+            ("0.2.0", "0.2.0", true),
+            ("0.2.0", "0.2.7", true),
+            ("0.2.0", "0.3.0", false),
+            ("0.2.0", "1.0.0", false),
+            ("1.4.0", "0.3.0", true),
+            ("1.4.0", "1.0.0", true),
+            ("1.4.0", "1.9.0", true),
+            ("1.4.0", "2.0.0", false),
+        ];
+        for (build, dataset, expected) in cases {
+            assert_eq!(reads(build, dataset), expected, "a {build} build reading {dataset}");
+        }
+    }
+
     #[test]
     fn test_from_slice_names_an_old_format_index() {
         let old = br#"{
@@ -1126,7 +1240,7 @@ mod tests {
         // Calls the helpers `baked()` and `baked_index_bytes()` hand the variable's value to, so the
         // process environment, which other lib tests read through `baked()`, stays untouched. The
         // integration tests cover the environment branch of `baked()` itself.
-        let fixture = std::ffi::OsString::from(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/baked-releases.json"));
+        let fixture = std::ffi::OsString::from(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/baked-releases.v2.json"));
         let bytes = read_baked_override(&fixture).unwrap();
         assert_eq!(bytes, std::fs::read(&fixture).unwrap());
         let baked = OdsReleaseIndex::baked_from_override(&fixture).unwrap();

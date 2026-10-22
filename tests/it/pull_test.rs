@@ -32,7 +32,7 @@ fn create_mock_oci_dataset(tmp_dir: &std::path::Path) -> (OdsReleaseIndex, BTree
     let orgs_bytes = common::fixture_parquet_bytes(
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
-        "1.0.1",
+        "0.2.1",
         "mock orgs parquet content",
     );
     let orgs_sha = format!("sha256:{:x}", sha2::Sha256::digest(&orgs_bytes));
@@ -43,7 +43,7 @@ fn create_mock_oci_dataset(tmp_dir: &std::path::Path) -> (OdsReleaseIndex, BTree
 
     let dp = serde_json::json!({
         "name": "ods",
-        "version": "1.0.1",
+        "version": "0.2.1",
         "resources": []
     });
     let dp_bytes = serde_json::to_vec_pretty(&dp).unwrap();
@@ -57,7 +57,7 @@ fn create_mock_oci_dataset(tmp_dir: &std::path::Path) -> (OdsReleaseIndex, BTree
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.1", &manifest_digest)],
+        &[("0.2.1", &manifest_digest)],
     )]);
 
     let mut responses = BTreeMap::new();

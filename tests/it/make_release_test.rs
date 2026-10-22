@@ -38,7 +38,7 @@ fn test_make_release_success_appends_to_releases_json() -> Result<()> {
         rehearsal: false,
     }, &build)?;
 
-    let index_file = tmp.path().join("data").join("releases.json");
+    let index_file = tmp.path().join("data").join("releases.v2.json");
     let content = fs::read_to_string(&index_file)?;
     let index: ods::index::OdsReleaseIndex = serde_json::from_str(&content)?;
 
@@ -53,6 +53,62 @@ fn test_make_release_success_appends_to_releases_json() -> Result<()> {
     assert_eq!(index.releases[0].datasets[0].tool_version, build.tool_version);
     assert_eq!(Some(index.releases[0].datasets[0].tool_git_sha.clone()), build.git_sha);
 
+    Ok(())
+}
+
+// This ods writes v2: a row recorded into a v2 index is written at v2.
+#[test]
+fn test_make_release_writes_the_index_at_v2() -> Result<()> {
+    let (tmp, rel_dir) = setup_synthetic_repo_and_release();
+    let build = fixture_build_identity(tmp.path());
+    let index_file = tmp.path().join("index.json");
+    fs::write(&index_file, common::empty_index().to_json_pretty()?)?;
+
+    run_as(Args {
+        input: Some(rel_dir),
+        doi: None,
+        tool_repo: Some(tmp.path().to_path_buf()),
+        index: Some(index_file.clone()),
+        rehearsal: false,
+    }, &build)?;
+
+    let written = ods::index::OdsReleaseIndex::from_slice(&fs::read(&index_file)?)?;
+    assert_eq!(written.schema, ods::index::RELEASES_SCHEMA_V2_URL);
+    assert_eq!(written.releases.len(), 1);
+    Ok(())
+}
+
+// The frozen v1 index never gains a row: `ods make release` refuses it before writing anything.
+#[test]
+fn test_make_release_refuses_the_frozen_v1_index() -> Result<()> {
+    let (tmp, rel_dir) = setup_synthetic_repo_and_release();
+    let v1_index_file = tmp.path().join("index-at-v1.json");
+    let mut v1_index = common::empty_index();
+    v1_index.schema = ods::index::RELEASES_SCHEMA_V1_URL.to_string();
+    let v1_bytes = v1_index.to_json_pretty()?.into_bytes();
+    fs::write(&v1_index_file, &v1_bytes)?;
+    let oci_index_written = || fs::metadata(rel_dir.join("oci").join("index.json")).and_then(|m| m.modified());
+    let oci_index_before = oci_index_written()?;
+
+    let out = common::ods_cmd()
+        .args(["make", "release", "--input"])
+        .arg(&rel_dir)
+        .arg("--tool-repo")
+        .arg(tmp.path())
+        .arg("--index")
+        .arg(&v1_index_file)
+        .output()?;
+
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        format!(
+            "✖ {} is the frozen v1 release index, for ods 0.2.3 and earlier\n  Record releases in data/releases.v2.json\n",
+            v1_index_file.display()
+        )
+    );
+    assert_eq!(fs::read(&v1_index_file)?, v1_bytes, "the v1 index is untouched");
+    assert_eq!(oci_index_written()?, oci_index_before, "oci/ isn't rebuilt");
     Ok(())
 }
 
@@ -408,7 +464,7 @@ fn test_make_release_missing_index_writes_nothing() -> Result<()> {
         .map(|e| (e.path(), e.metadata().unwrap().modified().unwrap()))
         .collect();
 
-    let non_existent_index = tmp.path().join("does_not_exist_releases.json");
+    let non_existent_index = tmp.path().join("does_not_exist_index.json");
 
     // Test programmatic run()
     let res = run_as(Args {
@@ -455,7 +511,7 @@ fn test_make_release_missing_index_writes_nothing() -> Result<()> {
         stderr
     );
     assert!(
-        stderr.contains("does_not_exist_releases.json"),
+        stderr.contains("does_not_exist_index.json"),
         "stderr must contain index path, got:\n{}",
         stderr
     );
@@ -485,7 +541,7 @@ fn test_make_release_records_only_the_release_it_records() -> Result<()> {
         rehearsal: false,
     }, &fixture_build_identity(tmp.path()))?;
 
-    let index_file = tmp.path().join("data").join("releases.json");
+    let index_file = tmp.path().join("data").join("releases.v2.json");
     let index: ods::index::OdsReleaseIndex = serde_json::from_str(&fs::read_to_string(&index_file)?)?;
 
     assert_eq!(index.releases.len(), 1, "the index gains exactly the release being recorded");
@@ -503,7 +559,7 @@ fn test_make_release_records_only_the_release_it_records() -> Result<()> {
 fn test_make_release_leaves_another_recorded_date_byte_for_byte() -> Result<()> {
     let (tmp, rel_dir) = setup_synthetic_repo_and_release();
 
-    let index_file = tmp.path().join("data").join("releases.json");
+    let index_file = tmp.path().join("data").join("releases.v2.json");
     let mut initial_index = common::empty_index();
     initial_index.releases.push(ods::index::Release {
         source: ods::index::SourceRelease {
@@ -538,7 +594,7 @@ fn test_make_release_leaves_another_recorded_date_byte_for_byte() -> Result<()> 
 fn test_make_release_provenance_hash_differs_from_release_row_refuses() -> Result<()> {
     let (tmp, rel_dir) = setup_synthetic_repo_and_release();
 
-    let index_file = tmp.path().join("data").join("releases.json");
+    let index_file = tmp.path().join("data").join("releases.v2.json");
     let mut initial_index = common::empty_index();
     initial_index.releases.push(ods::index::Release {
         source: ods::index::SourceRelease {
@@ -568,7 +624,7 @@ fn test_make_release_provenance_hash_differs_from_release_row_refuses() -> Resul
 fn test_make_release_second_dataset_version_on_same_date_added_beside_first() -> Result<()> {
     let (tmp, rel_dir) = setup_synthetic_repo_and_release();
 
-    let index_file = tmp.path().join("data").join("releases.json");
+    let index_file = tmp.path().join("data").join("releases.v2.json");
     let zip_sha = facts(&rel_dir).source_sha256_upper();
 
     let mut initial_index = common::empty_index();
@@ -614,7 +670,7 @@ fn test_make_release_second_dataset_version_on_same_date_added_beside_first() ->
 #[test]
 fn test_make_release_identical_republish_is_noop_leaving_index_byte_identical() -> Result<()> {
     let (tmp, rel_dir) = setup_synthetic_repo_and_release();
-    let index_file = tmp.path().join("data").join("releases.json");
+    let index_file = tmp.path().join("data").join("releases.v2.json");
 
     // First publish
     run_as(Args {
@@ -641,7 +697,7 @@ fn test_make_release_identical_republish_is_noop_leaving_index_byte_identical() 
     // Must be byte-identical
     assert_eq!(
         bytes_after_first, bytes_after_second,
-        "Identical re-publish must leave data/releases.json byte-identical"
+        "Identical re-publish must leave data/releases.v2.json byte-identical"
     );
 
     // Verify row wasn't duplicated
@@ -657,7 +713,7 @@ fn test_make_release_identical_republish_is_noop_leaving_index_byte_identical() 
 #[test]
 fn test_make_release_republish_by_another_ods_keeps_the_first_row() -> Result<()> {
     let (tmp, rel_dir) = setup_synthetic_repo_and_release();
-    let index_file = tmp.path().join("data").join("releases.json");
+    let index_file = tmp.path().join("data").join("releases.v2.json");
     let first = fixture_build_identity(tmp.path());
 
     let args = |dir: &Path| Args {
@@ -689,13 +745,13 @@ fn test_make_release_succeeds_when_tool_repo_has_no_releases_json() -> Result<()
     common::use_baked_fixture();
     let (tmp, rel_dir) = setup_synthetic_repo_and_release();
 
-    // Remove data/releases.json entirely from the tool_repo
-    let index_file = tmp.path().join("data").join("releases.json");
+    // Remove data/releases.v2.json entirely from the tool_repo
+    let index_file = tmp.path().join("data").join("releases.v2.json");
     if index_file.exists() {
         fs::remove_file(&index_file)?;
     }
 
-    // Verify release checks pass without data/releases.json
+    // Verify release checks pass without data/releases.v2.json
     let failures = perform_all_release_checks(
         &rel_dir,
         ods::datapackage::DATASET_VERSION,
@@ -705,7 +761,7 @@ fn test_make_release_succeeds_when_tool_repo_has_no_releases_json() -> Result<()
     )?;
     assert!(
         failures.is_empty(),
-        "Release checks must pass when tool repo has no data/releases.json: {:?}",
+        "Release checks must pass when tool repo has no data/releases.v2.json: {:?}",
         failures
     );
 
@@ -720,7 +776,7 @@ fn test_make_release_succeeds_when_tool_repo_has_no_releases_json() -> Result<()
 
     assert!(
         index_file.exists(),
-        "data/releases.json must be created by make release"
+        "data/releases.v2.json must be created by make release"
     );
     let content = fs::read_to_string(&index_file)?;
     let index: ods::index::OdsReleaseIndex = serde_json::from_str(&content)?;

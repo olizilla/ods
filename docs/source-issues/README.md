@@ -18,6 +18,6 @@ link here.
 ## Adding an issue
 
 Write its page here, named by its ID (lower case, words joined by `-`), and list it above. Then add
-the ID to each affected release row's `source.issues` in `data/releases.json`, by hand. A release
+the ID to each affected release row's `source.issues` in `data/releases.v2.json`, by hand. A release
 with no dataset yet gets a row with an empty `datasets` list, with its `source` from TRUD's word.
 An ID, once recorded, stays: a page may say the issue is resolved, but the row keeps it.

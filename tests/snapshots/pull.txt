@@ -37,3 +37,27 @@ $ COLUMNS=100 ods pull 2026-07-31 --index issues.json
   linked        current → releases/2026-07-31
 * known source issue: t1201-recorded-twice  https://github.com/olizilla/ods/blob/main/docs/source-issues/t1201-recorded-twice.md
 * known source issue: fef03-code-reused  https://github.com/olizilla/ods/blob/main/docs/source-issues/fef03-code-reused.md
+
+$ COLUMNS=100 ods pull --index newer.json
+--- stderr
+! 2026-10-23 is only published as dataset 0.3.0, which needs a newer ods: brew upgrade olizilla/tap/ods
+  Pulling 2026-09-25 instead
+  2026-09-25    ████████████████████   3MB   4 files  from localhost  in <duration>
+  dataset       ods-data/2026-09-25_0.2.0
+  verified      sha256 from newer.json
+  linked        current → releases/2026-09-25
+* 2026-09-25 is also published as dataset 0.3.0, which needs a newer ods
+
+$ COLUMNS=100 ods pull 2026-10-23 --index newer.json
+--- stderr
+✖ 2026-10-23 is only published as dataset 0.3.0, which needs a newer ods
+  Upgrade: brew upgrade olizilla/tap/ods
+  Or pull an earlier release: ods pull --list
+--- exit 1
+
+$ COLUMNS=100 ods pull --list --index newer.json
+Available ODS dataset releases:
+
+  ○ 2026-10-23  v0.3.0   needs a newer ods
+  ○ 2026-09-25  v0.2.0   remote
+  ○ 2026-09-25  v0.3.0   needs a newer ods

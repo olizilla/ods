@@ -231,7 +231,7 @@ fn file_entry(path: &Path, media_type: &'static str) -> Result<SourceFile> {
 ///    wrote after checking TRUD's listing.
 ///
 /// `ods` doesn't verify NHS's PGP signature: `scripts/verify-trud-bundle.sh` does, against the
-/// key fingerprint pinned in `data/releases.json`.
+/// key fingerprint pinned in `data/releases.v2.json`.
 pub fn gather(release_dir: &Path) -> Result<SourceBundle, Refusal> {
     let trud_dir = release_dir.join("trud");
     let dir_name = file_name(release_dir);

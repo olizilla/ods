@@ -47,6 +47,8 @@ pub struct License {
     pub name: String,
     pub path: String,
     pub title: String,
+    /// Always written. Read as empty when absent: a later dataset version leaves it out.
+    #[serde(default)]
     pub attribution: String,
 }
 
@@ -63,6 +65,8 @@ pub struct Contributor {
 pub struct Source {
     pub title: String,
     pub version: String,
+    /// Always written. Read as empty when absent: a later dataset version leaves it out.
+    #[serde(default)]
     pub path: String,
     pub hash: String,
     pub bytes: u64,
@@ -71,7 +75,9 @@ pub struct Source {
 /// The object every Parquet file carries under `datapackage`. Field order is the serialised
 /// order. A build without provenance (`ods make --force -o`) carries no `datapackage` key at
 /// all: it can't back a name, a licence or a source for an archive nobody could match, and the
-/// key's absence is how every reader recognises it.
+/// key's absence is how every reader recognises it. Reading is lenient where a later dataset
+/// version differs: it accepts an object without `sources[].path` or `licenses[].attribution`,
+/// and ignores fields it doesn't know. Writing is not: this ods writes every field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Embedded {
     pub name: String,
@@ -815,6 +821,27 @@ mod tests {
                 r#""sources":[{"title":"NHS Organisation Data Service XML Data","version":"2026-09-25","path":"https://isd.digital.nhs.uk/trud/users/guest/filters/0/categories/5/items/341/releases","hash":"sha256:ca0fee7512f593ada1fa9b95bf1372b41911167da463a98fecf33adfd86697e5","bytes":38138574}]}"#
             )
         );
+    }
+
+    // Dataset 0.3.0 writes its object without `sources[].path` or `licenses[].attribution`, in
+    // another key order. Reading accepts it, and ignores a field it doesn't know.
+    #[test]
+    fn test_reads_an_embedded_object_a_later_dataset_version_writes() {
+        let entry = r#"{"contributors":[{"roles":["rightsHolder"],"title":"NHS England"},{"roles":["distributor"],"title":"NHS TRUD"}],"licenses":[{"name":"OGL-UK-3.0","path":"https://spdx.org/licenses/OGL-UK-3.0.html","title":"Open Government Licence v3.0"}],"name":"ods-data","sources":[{"bytes":38138574,"hash":"sha256:ca0fee7512f593ada1fa9b95bf1372b41911167da463a98fecf33adfd86697e5","title":"NHS Organisation Data Service XML Data","version":"2026-09-25"}],"version":"2026-09-25_0.3.0"}"#;
+
+        let embedded: Embedded = serde_json::from_str(entry).unwrap();
+        assert_eq!(embedded.version, "2026-09-25_0.3.0");
+        assert_eq!(embedded.licenses[0].path, "https://spdx.org/licenses/OGL-UK-3.0.html");
+        assert_eq!(embedded.licenses[0].attribution, "");
+        assert_eq!(embedded.sources[0].path, "");
+        assert_eq!(embedded.sources[0].bytes, 38138574);
+        assert_eq!(embedded.contributors[1].title, "NHS TRUD");
+        let facts = ReleaseFacts::from_embedded(embedded).unwrap();
+        assert_eq!((facts.release_date.as_str(), facts.dataset_version.as_str()), ("2026-09-25", "0.3.0"));
+
+        let with_unknown = entry.replacen(r#""name":"ods-data""#, r#""name":"ods-data","homepage":"https://ods.fyi""#, 1);
+        let embedded: Embedded = serde_json::from_str(&with_unknown).unwrap();
+        assert_eq!(embedded.name, "ods-data");
     }
 
     #[test]

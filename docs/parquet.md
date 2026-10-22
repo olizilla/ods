@@ -397,14 +397,16 @@ What each part of `dataset_version` promises, and what `ods` does with a release
 | minor, e.g. 1.1.0 | columns added, nothing removed or redefined | reads it, and suggests upgrading `ods`, which may not show the new columns |
 | major, e.g. 2.0.0 | a breaking change: a column removed, renamed, or given a new meaning | tries anyway, prints the output, then warns that the results may be wrong, and exits 1 |
 
-**0.x is for iterating.** A breaking change may land in any 0.x release, and `ods` reads
-0.x releases without version warnings. **1.0.0 is a statement of intent** to support the
+**0.x is for iterating.** A breaking change may land in any 0.x minor, so below 1.0.0 the
+minor is the major: an `ods` built for 0.2.0 pulls 0.2.x and older, and names 0.3.0 as needing a
+newer `ods`. It reads any 0.x release already in its workspace without version warnings.
+**1.0.0 is a statement of intent** to support the
 schema from then on. It is identical to the last 0.x, and every release date is republished
 as 1.0.0. Every Parquet file carries its dataset version, so the republished files' bytes differ
 from the 0.x ones and `ods pull` downloads them again: the rows are the same, the provenance each
 file carries isn't.
 
-- `ods pull` installs the newest release at the major version it reads, and says when a newer major exists.
+- `ods pull` installs the newest release at a dataset version it reads, names the newer ones, and refuses a requested release it can't read.
 - A workspace holds one version per release date, in `releases/<date>/`, so `releases/*/` queries count each release once. Pulling a new version of a date replaces it, reusing any file whose bytes haven't changed.
 - Upgrading `ods` keeps older releases readable: a column added in a minor version is read as optional, and only the columns present at the start of the current major are required.
 

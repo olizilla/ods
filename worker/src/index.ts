@@ -12,12 +12,18 @@ const CORS_HEADERS: Record<string, string> = {
 };
 
 import releasesV1Schema from '../schema/releases.v1.json';
+import releasesV2Schema from '../schema/releases.v2.json';
 import odsDatapackageV1Schema from '../schema/ods-datapackage.v1.json';
 
 const SCHEMAS: Record<string, unknown> = {
   'releases.v1.json': releasesV1Schema,
+  'releases.v2.json': releasesV2Schema,
   'ods-datapackage.v1.json': odsDatapackageV1Schema,
 };
+
+// The release indexes, served from R2 as they're uploaded: releases.v2.json, the live one, and
+// releases.json, frozen for ods 0.2.3 and earlier.
+const RELEASE_INDEXES = new Set(['releases.json', 'releases.v2.json']);
 
 // Astro's site/public/ files that land at the root, unhashed — generated from the actual
 // site/dist output by scripts/generate-site-root-files.sh (run as part of `npm run build
@@ -108,7 +114,7 @@ export function deriveHeaders(pathname: string, etag?: string, computedDigest?: 
 
   if (isImmutable) {
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-  } else if (clean.startsWith('latest/') || (!clean.includes('/') && clean !== 'releases.json' && clean !== 'v2')) {
+  } else if (clean.startsWith('latest/') || (!clean.includes('/') && !RELEASE_INDEXES.has(clean) && clean !== 'v2')) {
     headers.set('Cache-Control', 'public, max-age=300');
   } else {
     headers.set('Cache-Control', 'no-cache');
@@ -149,7 +155,7 @@ export interface NamedPathMatch {
 
 export function matchNamedPath(pathname: string): NamedPathMatch | null {
   const clean = pathname.replace(/^\/+/, '');
-  if (!clean || clean === 'v2' || clean.startsWith('v2/') || clean === 'releases.json' || clean.startsWith('schema/')) {
+  if (!clean || clean === 'v2' || clean.startsWith('v2/') || RELEASE_INDEXES.has(clean) || clean.startsWith('schema/')) {
     return null;
   }
 

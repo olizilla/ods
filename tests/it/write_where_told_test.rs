@@ -19,7 +19,7 @@ fn empty_dir_listing(dir: &std::path::Path) -> Vec<String> {
 }
 
 fn run_mock_http_server(response_body: Vec<u8>) -> (String, std::sync::mpsc::Sender<()>) {
-    common::serve_json(response_body, "/releases.json")
+    common::serve_json(response_body, "/releases.v2.json")
 }
 
 // ---------------------------------------------------------------------------
@@ -29,7 +29,7 @@ fn run_mock_http_server(response_body: Vec<u8>) -> (String, std::sync::mpsc::Sen
 #[test]
 fn pull_list_in_empty_directory_writes_nothing() {
     let idx_dir = TempDir::new().unwrap();
-    let idx_file = idx_dir.path().join("releases.json");
+    let idx_file = idx_dir.path().join("releases.v2.json");
     fs::write(&idx_file, common::baked_fixture_bytes()).unwrap();
 
     let cwd = TempDir::new().unwrap();
@@ -56,12 +56,12 @@ fn pull_list_in_empty_directory_writes_nothing() {
 #[test]
 fn pull_list_in_existing_workspace_still_marks_local_and_active() {
     let idx_dir = TempDir::new().unwrap();
-    let idx_file = idx_dir.path().join("releases.json");
+    let idx_file = idx_dir.path().join("releases.v2.json");
     let index = common::make_v1_index(&[(
         "2026-08-28",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37_000_000,
-        &[("1.0.0", "sha256:0f2a000000000000000000000000000000000000000000000000000000000000")],
+        &[("0.2.0", "sha256:0f2a000000000000000000000000000000000000000000000000000000000000")],
     )]);
     fs::write(&idx_file, serde_json::to_vec_pretty(&index).unwrap()).unwrap();
 
@@ -93,7 +93,7 @@ fn pull_list_in_existing_workspace_still_marks_local_and_active() {
 #[test]
 fn pull_date_with_index_flag_in_empty_directory_still_creates_workspace() {
     let idx_dir = TempDir::new().unwrap();
-    let idx_file = idx_dir.path().join("releases.json");
+    let idx_file = idx_dir.path().join("releases.v2.json");
     fs::write(&idx_file, common::baked_fixture_bytes()).unwrap();
 
     let cwd = TempDir::new().unwrap();
@@ -125,7 +125,7 @@ fn pull_list_with_a_stale_non_workspace_ods_data_writes_nothing() {
         "2026-08-28",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37_000_000,
-        &[("1.0.0", "sha256:0f2a000000000000000000000000000000000000000000000000000000000000")],
+        &[("0.2.0", "sha256:0f2a000000000000000000000000000000000000000000000000000000000000")],
     )]);
     let (url, stop_server) = run_mock_http_server(serde_json::to_vec_pretty(&index).unwrap());
 

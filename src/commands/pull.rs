@@ -87,12 +87,12 @@ impl IndexOrigin {
     /// `ODS_RELEASE_INDEX_URL` override it: the published index, referred to by its
     /// filename rather than a URL, since that's the common case.
     const DEFAULT_FETCH_URLS: [&'static str; 2] = [
-        "https://ods.fyi/releases.json",
-        "https://raw.githubusercontent.com/olizilla/ods/main/data/releases.json",
+        "https://ods.fyi/releases.v2.json",
+        "https://raw.githubusercontent.com/olizilla/ods/main/data/releases.v2.json",
     ];
 
     /// The `verified` row's value: what index the digests came from. Renders the
-    /// origin rather than inventing wording for it — `sha256 from releases.json` for
+    /// origin rather than inventing wording for it — `sha256 from releases.v2.json` for
     /// the published index fetched from one of its two default endpoints, and the
     /// path or URL verbatim for anything else (a `--index` value, a custom
     /// `ODS_RELEASE_INDEX_URL`, or the workspace's own cache), so a pull checked
@@ -100,7 +100,7 @@ impl IndexOrigin {
     pub fn verified_row(&self) -> String {
         let source = match self {
             Self::Flag(v) => v.clone(),
-            Self::Fetched(url) if Self::DEFAULT_FETCH_URLS.contains(&url.as_str()) => "releases.json".to_string(),
+            Self::Fetched(url) if Self::DEFAULT_FETCH_URLS.contains(&url.as_str()) => "releases.v2.json".to_string(),
             Self::Fetched(url) => url.clone(),
             Self::WorkspaceCache(p) => crate::workspace::relative_to_cwd(p).display().to_string(),
             Self::BuiltIn => "the index built into ods".to_string(),
@@ -400,15 +400,25 @@ pub fn run_with_fetcher_and_writer<F: OciBlobFetcher, W: Write>(
 
     let resolved = index.resolve(args.release_date.as_deref())?;
     for (skipped_rel, skipped_ds) in &resolved.skipped {
-        let reason = skipped_ds.withdrawn.as_deref().unwrap_or("withdrawn by maintainer");
-        writeln!(
-            ctx.writer,
-            "! {} ({}) was withdrawn: {}\n  Pulling {} instead",
-            skipped_rel.source.version,
-            skipped_ds.dataset_version(),
-            reason,
-            resolved.release.source.version,
-        )?;
+        if skipped_ds.is_readable() {
+            let reason = skipped_ds.withdrawn.as_deref().unwrap_or("withdrawn by maintainer");
+            writeln!(
+                ctx.writer,
+                "! {} ({}) was withdrawn: {}\n  Pulling {} instead",
+                skipped_rel.source.version,
+                skipped_ds.dataset_version(),
+                reason,
+                resolved.release.source.version,
+            )?;
+        } else {
+            writeln!(
+                ctx.writer,
+                "! {}: {}\n  Pulling {} instead",
+                crate::index::only_published_as(skipped_rel),
+                crate::index::UPGRADE_COMMAND,
+                resolved.release.source.version,
+            )?;
+        }
     }
     pull_single_release(
         workspace_root,
@@ -457,15 +467,15 @@ pub fn resolve_index<F: OciBlobFetcher + ?Sized>(
             }
             Err(_) => {
                 eprintln!("✖ Cannot parse release index '{}' as an ODS release index", val);
-                eprintln!("  Expected $schema https://ods.fyi/schema/releases.v1.json");
+                eprintln!("  Expected $schema {}", crate::index::RELEASES_SCHEMA_V2_URL);
                 return Err(AlreadyReported.into());
             }
         };
 
         if let Err(e) = fetched_index.validate() {
             eprintln!("✖ Cannot parse release index '{}' as an ODS release index", val);
-            if fetched_index.schema != crate::index::RELEASES_SCHEMA_V1_URL {
-                eprintln!("  Expected $schema https://ods.fyi/schema/releases.v1.json");
+            if !crate::index::is_readable_schema(&fetched_index.schema) {
+                eprintln!("  Expected $schema {}", crate::index::RELEASES_SCHEMA_V2_URL);
             } else {
                 eprintln!("  {}", e);
             }
@@ -559,6 +569,8 @@ fn list_releases_cmd(
             let is_loc = local_releases.iter().any(|lr| lr.date == r.source.version);
             let status = if let Some(ref reason) = ds.withdrawn {
                 format!("withdrawn ({})", reason)
+            } else if !ds.is_readable() {
+                "needs a newer ods".to_string()
             } else if is_act {
                 "active (local)".to_string()
             } else if is_loc {
@@ -633,6 +645,15 @@ fn write_block<W: Write>(writer: &mut W, progress: &Progress, lines: &[String]) 
 fn write_source_issues<W: Write>(writer: &mut W, release: &Release) -> Result<()> {
     for id in &release.source.issues {
         writeln!(writer, "{}", crate::index::source_issue_line(id))?;
+    }
+    Ok(())
+}
+
+/// Says, under a pulled release's block, when the release is also published at a dataset version
+/// newer than this ods reads.
+fn write_newer_datasets<W: Write>(writer: &mut W, release: &Release) -> Result<()> {
+    if let Some(line) = crate::index::also_published_as(release) {
+        writeln!(writer, "* {line}")?;
     }
     Ok(())
 }
@@ -717,27 +738,29 @@ fn pull_all_releases_cmd<F: OciBlobFetcher, W: Write>(
     index: &OdsReleaseIndex,
     ctx: &mut PullContext<'_, F, W>,
 ) -> Result<()> {
+    // Each release's newest dataset this ods reads, skipping a withdrawn one; a release whose
+    // datasets are all newer than this ods reads is passed over, and named after the summary.
     let mut valid_releases: Vec<(&Release, &Dataset)> = Vec::new();
+    let mut passed_over: Vec<&Release> = Vec::new();
     for r in &index.releases {
-        for ds in &r.datasets {
-            if ds.withdrawn.is_none() {
-                valid_releases.push((r, ds));
-            }
+        match crate::index::select_dataset(r) {
+            Some((ds, false)) => valid_releases.push((r, ds)),
+            Some((_, true)) => {}
+            None if !r.datasets.is_empty() => passed_over.push(r),
+            None => {}
         }
     }
 
     if valid_releases.is_empty() {
-        bail!("No valid releases available to pull");
+        if passed_over.is_empty() {
+            bail!("No valid releases available to pull");
+        }
+        bail!("Every release in the index needs a newer ods\n  Upgrade: {}\n  See them: ods pull --list", crate::index::UPGRADE_COMMAND);
     }
 
-    // Sort by source version, then dataset version, ascending
-    valid_releases.sort_by(|(r_a, ds_a), (r_b, ds_b)| {
-        r_a.source.version
-            .cmp(&r_b.source.version)
-            .then_with(|| {
-                ds_a.semver().cmp(&ds_b.semver())
-            })
-    });
+    // Oldest first, the order the pin's move and the rows below assume
+    valid_releases.sort_by(|(r_a, _), (r_b, _)| r_a.source.version.cmp(&r_b.source.version));
+    passed_over.sort_by(|a, b| a.source.version.cmp(&b.source.version));
 
     let cached_flags: Vec<bool> = valid_releases
         .iter()
@@ -832,6 +855,9 @@ fn pull_all_releases_cmd<F: OciBlobFetcher, W: Write>(
     if let Some(ref d) = final_active {
         writeln!(ctx.writer, "  {:<14}current → releases/{}", "linked", d)?;
     }
+    for release in &passed_over {
+        writeln!(ctx.writer, "* {}", crate::index::only_published_as(release))?;
+    }
 
     for failure in &failures {
         match failure {
@@ -895,6 +921,7 @@ fn pull_single_release<F: OciBlobFetcher, W: Write>(
                         });
                         write_block(ctx.writer, progress, &lines)?;
                         write_source_issues(ctx.writer, release)?;
+                        write_newer_datasets(ctx.writer, release)?;
                     }
                     if let Some(ref reason) = dataset.withdrawn {
                         writeln!(
@@ -1232,6 +1259,9 @@ fn pull_single_release<F: OciBlobFetcher, W: Write>(
         let out_lines: &[String] = if ctx.args.all { &lines[..1] } else { &lines };
         write_block(ctx.writer, progress, out_lines)?;
         write_source_issues(ctx.writer, release)?;
+        if !ctx.args.all {
+            write_newer_datasets(ctx.writer, release)?;
+        }
 
         // `--verbose` names the host that served each layer once more than one mirror was
         // needed — the tail's `from 2 mirrors` says that happened, but not which layer went
@@ -1432,16 +1462,16 @@ mod tests {
     #[test]
     fn test_verified_row_names_every_index_origin() {
         assert_eq!(
-            IndexOrigin::Fetched("https://ods.fyi/releases.json".to_string()).verified_row(),
-            "sha256 from releases.json"
+            IndexOrigin::Fetched("https://ods.fyi/releases.v2.json".to_string()).verified_row(),
+            "sha256 from releases.v2.json"
         );
         assert_eq!(
             IndexOrigin::Flag("rehearsal.json".to_string()).verified_row(),
             "sha256 from rehearsal.json"
         );
         assert_eq!(
-            IndexOrigin::Fetched("https://example.org/releases.json".to_string()).verified_row(),
-            "sha256 from https://example.org/releases.json"
+            IndexOrigin::Fetched("https://example.org/releases.v2.json".to_string()).verified_row(),
+            "sha256 from https://example.org/releases.v2.json"
         );
         assert_eq!(IndexOrigin::BuiltIn.verified_row(), "sha256 from the index built into ods");
     }

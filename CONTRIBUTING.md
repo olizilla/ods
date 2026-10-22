@@ -71,7 +71,7 @@ Anyone with a TRUD account can rebuild the release and get identical bytes. But 
 1. TRUD publishes a SHA-256 for the release archive
 2. We build the parquet on Github Actions with SLSA attestations for provenance.
 3. We push those files to ods.fyi and ghcr.io
-4. We announce them via https://ods.fyi/releases.json
+4. We announce them via https://ods.fyi/releases.v2.json
 5. User just runs `ods pull` to fech the data and verify its hash
 
 The things we care about are: 
@@ -193,7 +193,7 @@ exist first. Once for each of `ods-data-rehearsal` and `ods-data`:
    checks NHS's signature, and caches it there. It then builds each date on `macos-15` and
    `ubuntu-24.04`, and refuses to go on if their manifest digests disagree. The Ubuntu build
    pushes the dataset to `ghcr.io`, pulls it back to re-verify it, and attests it. The run ends
-   with a `candidate` artifact: `candidate.json`, which is `data/releases.json` with this run's
+   with a `candidate` artifact: `candidate.json`, which is `data/releases.v2.json` with this run's
    rows added.
 3. Download it, from the repo root, using the run's id (the number in the run's URL):
    ```console
@@ -210,8 +210,8 @@ exist first. Once for each of `ods-data-rehearsal` and `ods-data`:
    $ scripts/mirror-to-ods-fyi.sh <date> <dataset version> --index candidate.json --publish
    ```
    The blobs are named by their digests, so publishing them announces nothing: only
-   `releases.json` does that, and this script never uploads it. It never moves the `latest` tag
-   either, which is what `https://ods.fyi/orgs.parquet` serves: that moves with `releases.json`,
+   `releases.v2.json` does that, and this script never uploads it. It never moves the `latest` tag
+   either, which is what `https://ods.fyi/orgs.parquet` serves: that moves with `releases.v2.json`,
    in the next step but one.
 5. Try it before blessing it. From an empty directory *outside the repo*, pull with the candidate as
    the index. Its mirrors list ods.fyi first, so this reads what you just uploaded:
@@ -221,22 +221,22 @@ exist first. Once for each of `ods-data-rehearsal` and `ods-data`:
    $ ods find sedbergh
    $ ods cite
    ```
-6. Bless it. Copy `candidate.json` over `data/releases.json`, commit that one file by name and
+6. Bless it. Copy `candidate.json` over `data/releases.v2.json`, commit that one file by name and
    push: git holds the canonical copy, so it goes first. Then `scripts/bless-release.sh` uploads
-   it as ods.fyi's `releases.json` and points the `latest` tag at the newest release in it, in
+   it as ods.fyi's `releases.v2.json` and points the `latest` tag at the newest release in it, in
    that order, so `https://ods.fyi/orgs.parquet` is never ahead of the index. It refuses an
    uncommitted index, or a newest release that isn't mirrored yet. Without `--publish` it's a
    dry run.
    ```console
-   $ cp candidate.json data/releases.json
-   $ git commit data/releases.json -m "data: release <date>_<dataset version>"
+   $ cp candidate.json data/releases.v2.json
+   $ git commit data/releases.v2.json -m "data: release <date>_<dataset version>"
    $ git push
    $ scripts/bless-release.sh
    $ scripts/bless-release.sh --publish
    ```
 7. Check it as a stranger would, from the repo root and then from an empty directory outside it:
    ```console
-   $ curl -s https://ods.fyi/releases.json | cmp - data/releases.json
+   $ curl -s https://ods.fyi/releases.v2.json | cmp - data/releases.v2.json
    $ duckdb -c "SELECT count(*) FROM 'https://ods.fyi/orgs.parquet'"
    $ cd "$(mktemp -d)"          # in fish: cd (mktemp -d)
    $ ods pull
@@ -245,7 +245,7 @@ exist first. Once for each of `ods-data-rehearsal` and `ods-data`:
    $ gh attestation verify oci://ghcr.io/olizilla/ods-data@<manifest digest> \
        -R olizilla/ods --signer-workflow olizilla/ods/.github/workflows/build-dataset.yml
    ```
-   The manifest digest is on the release's row in `data/releases.json`.
+   The manifest digest is on the release's row in `data/releases.v2.json`.
 8. Update the site, which shows the release's figures and terminal captures.
    ```console
    $ scripts/site-figures.sh ods_data/releases/<date>
@@ -281,11 +281,11 @@ $ op run --env-file=.r2.env -- rclone lsf r2:ods-fyi --max-depth 1
 ```
 
 If an earlier release for a date had errors, mark its dataset row `withdrawn` by editing
-`data/releases.json` directly — no command writes that field yet.
+`data/releases.v2.json` directly — no command writes that field yet.
 
 If a source release itself has a known error, write its page, `docs/source-issues/<id>.md`, list
 it in `docs/source-issues/README.md`, and add the ID to the release row's `source.issues` in
-`data/releases.json` by hand. A release with no dataset yet gets a row with an empty `datasets`
+`data/releases.v2.json` by hand. A release with no dataset yet gets a row with an empty `datasets`
 list, its `source` from TRUD's word (the release's TRUD archive package, `trud/datapackage.json`). An ID, once added, stays.
 
 Why it works this way is in [docs/release-index.md](./docs/release-index.md#how-a-dataset-gets-into-the-index): the

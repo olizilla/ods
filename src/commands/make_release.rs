@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::index::{parse_semver, sort_datasets, Dataset, OdsReleaseIndex, Release, SourceRelease, RELEASES_SCHEMA_V1_URL};
+use crate::index::{parse_semver, sort_datasets, Dataset, OdsReleaseIndex, Release, SourceRelease, RELEASES_SCHEMA_V2_URL};
 use crate::oci::*;
 use crate::provenance::{ReleaseFacts, ReleaseRecord};
 
@@ -22,13 +22,13 @@ pub struct Args {
     #[arg(long)]
     pub tool_repo: Option<PathBuf>,
 
-    /// Path to release index file (defaults to data/releases.json)
+    /// Path to release index file (defaults to data/releases.v2.json)
     #[arg(long)]
     pub index: Option<PathBuf>,
 
     /// A rehearsal: record the row without checking that this ods is the commit its tag
     /// v<version> points at, so CI can rehearse from a branch. Only for a rehearsal package's
-    /// candidate index, never for data/releases.json.
+    /// candidate index, never for data/releases.v2.json.
     #[arg(long)]
     pub rehearsal: bool,
 }
@@ -155,14 +155,14 @@ pub fn run_as(args: Args, build: &BuildIdentity) -> Result<()> {
     let (custom_index, target_index_path) = if let Some(ref p) = args.index {
         (Some(read_index_file(p)?), p.clone())
     } else if let Some(ref tr) = tool_repo {
-        let p = tr.join("data").join("releases.json");
+        let p = tr.join("data").join("releases.v2.json");
         if p.exists() {
             (Some(read_index_file(&p)?), p)
         } else {
             (None, p)
         }
     } else {
-        bail!("cannot locate the ods repository — data/releases.json is where a release row is reviewed\n  Pass --tool-repo, or run from inside the repo.");
+        bail!("cannot locate the ods repository — data/releases.v2.json is where a release row is reviewed\n  Pass --tool-repo, or run from inside the repo.");
     };
 
     // 2. Run Checks 10-14 before any writes
@@ -234,7 +234,7 @@ pub fn run_as(args: Args, build: &BuildIdentity) -> Result<()> {
     let mb = (total_bytes as f64) / (1024.0 * 1024.0);
     eprintln!("* {} layers, {:.1} MB, manifest {}", manifest.layers.len(), mb, manifest_digest);
 
-    // 5. Update data/releases.json (strictly after the checks and the oci build succeed).
+    // 5. Update data/releases.v2.json (strictly after the checks and the oci build succeed).
     // Publishing the bytes and laying out ods.fyi's bucket keys is scripts/mirror-to-ods-fyi.sh's
     // job, from the pushed OCI image, not this command's.
     let mut index: OdsReleaseIndex = if target_index_path.exists() {
@@ -298,7 +298,7 @@ pub fn run_as(args: Args, build: &BuildIdentity) -> Result<()> {
     }
     let updated = index.to_json_pretty()?;
     fs::write(&target_index_path, &updated)?;
-    eprintln!("✓ data/releases.json updated — review with `git diff data/releases.json`");
+    eprintln!("✓ data/releases.v2.json updated — review with `git diff data/releases.v2.json`");
 
     // 7. Print the recorded dataset to stdout (compact 1-line JSON)
     println!("{}", serde_json::to_string(&stored_dataset)?);
@@ -307,7 +307,8 @@ pub fn run_as(args: Args, build: &BuildIdentity) -> Result<()> {
 }
 
 /// Reads the index file a release row will be written to, refusing, with a `✖` block, one this
-/// ods can't read: unreadable, not an index, in the old format, or invalid.
+/// ods can't read (unreadable, not an index, in the old format, or invalid) and the frozen v1
+/// index, which never gains a row: ods 0.2.3 and earlier read it.
 fn read_index_file(p: &Path) -> Result<OdsReleaseIndex> {
     let bytes = match fs::read(p) {
         Ok(bytes) => bytes,
@@ -326,13 +327,18 @@ fn read_index_file(p: &Path) -> Result<OdsReleaseIndex> {
         }
         Err(_) => {
             eprintln!("✖ Cannot parse release index '{}' as an ODS release index", p.display());
-            eprintln!("  Expected $schema {}", RELEASES_SCHEMA_V1_URL);
+            eprintln!("  Expected $schema {}", RELEASES_SCHEMA_V2_URL);
             return Err(crate::commands::pull::AlreadyReported.into());
         }
     };
     if let Err(e) = idx.validate() {
         eprintln!("✖ Cannot parse release index '{}' as an ODS release index", p.display());
         eprintln!("  {}", e);
+        return Err(crate::commands::pull::AlreadyReported.into());
+    }
+    if idx.schema == crate::index::RELEASES_SCHEMA_V1_URL {
+        eprintln!("✖ {} is the frozen v1 release index, for ods 0.2.3 and earlier", p.display());
+        eprintln!("  Record releases in data/releases.v2.json");
         return Err(crate::commands::pull::AlreadyReported.into());
     }
     Ok(idx)
@@ -398,7 +404,7 @@ pub fn perform_release_checks(
     }
 
     if tool_repo.is_none() {
-        failures.push("cannot locate the ods repository — data/releases.json is where a release row is reviewed\n  Pass --tool-repo, or run from inside the repo.".to_string());
+        failures.push("cannot locate the ods repository — data/releases.v2.json is where a release row is reviewed\n  Pass --tool-repo, or run from inside the repo.".to_string());
     }
 
     let repo_dir = tool_repo.unwrap_or(release_dir);
@@ -471,7 +477,7 @@ pub fn perform_release_checks(
     let previous_index = if let Some(idx) = custom_index {
         idx.clone()
     } else if let Some(tr) = tool_repo {
-        let p = tr.join("data").join("releases.json");
+        let p = tr.join("data").join("releases.v2.json");
         if p.exists() {
             match fs::read(&p) {
                 Ok(bytes) => match OdsReleaseIndex::from_slice(&bytes) {
@@ -480,7 +486,7 @@ pub fn perform_release_checks(
                         failures.push(format!(
                             "Cannot parse release index '{}' as an ODS release index\n  Expected $schema {}\n  {}",
                             p.display(),
-                            crate::index::RELEASES_SCHEMA_V1_URL,
+                            crate::index::RELEASES_SCHEMA_V2_URL,
                             e
                         ));
                         return Ok(failures);

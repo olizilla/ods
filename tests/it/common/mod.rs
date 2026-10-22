@@ -9,19 +9,19 @@ use ods::commands::parquet::{
 };
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
-/// The built-in index every test runs against: `data/releases.json`'s header and no releases,
+/// The built-in index every test runs against: `data/releases.v2.json`'s header and no releases,
 /// which is what `ods` had built in when these tests were written. Publishing a release adds a
-/// row to `data/releases.json`, and no test's outcome may change with it, so tests read this
+/// row to `data/releases.v2.json`, and no test's outcome may change with it, so tests read this
 /// fixture instead of the compiled index: `ods_cmd` hands its path to every `ods` it spawns as
 /// `ODS_TEST_BAKED_INDEX`, and `use_baked_fixture` does the same for the test process itself.
 /// The tests whose subject is the compiled file (`release_index_test`'s `test_baked_index_*`) read
 /// `BAKED_RELEASES_JSON_BYTES` directly.
-pub const BAKED_FIXTURE_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/baked-releases.json");
+pub const BAKED_FIXTURE_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/baked-releases.v2.json");
 
 /// The fixture baked index's bytes, as `ensure_workspace_marker` writes them into a workspace.
 #[allow(dead_code)]
 pub fn baked_fixture_bytes() -> Vec<u8> {
-    std::fs::read(BAKED_FIXTURE_PATH).expect("read tests/fixtures/baked-releases.json")
+    std::fs::read(BAKED_FIXTURE_PATH).expect("read tests/fixtures/baked-releases.v2.json")
 }
 
 /// The fixture baked index, parsed: what `OdsReleaseIndex::baked()` returns in a test.
@@ -1390,7 +1390,7 @@ pub const OLD_FORMAT_INDEX: &[u8] = br#"{
 }"#;
 
 /// The index built into ods with no release rows: a repository whose index has recorded nothing
-/// yet, so a test's rows are the only ones, whatever `data/releases.json` holds.
+/// yet, so a test's rows are the only ones, whatever `data/releases.v2.json` holds.
 #[allow(dead_code)]
 pub fn empty_index() -> ods::index::OdsReleaseIndex {
     ods::index::OdsReleaseIndex {
@@ -1466,7 +1466,7 @@ pub fn write_index_for_zip(dir: &Path, date: &str, zip_path: &Path) -> PathBuf {
             "sha256:0000000000000000000000000000000000000000000000000000000000000000",
         )],
     )]);
-    let index_file = dir.join(format!("{date}_releases.json"));
+    let index_file = dir.join(format!("{date}_index.json"));
     std::fs::write(&index_file, serde_json::to_string_pretty(&index).unwrap()).unwrap();
     index_file
 }
@@ -1566,11 +1566,11 @@ pub fn setup_synthetic_repo_and_release() -> (TempDir, PathBuf) {
     )
     .unwrap();
 
-    // Create data/releases.json in repo
+    // Create data/releases.v2.json in repo
     std::fs::create_dir_all(tmp.path().join("data")).unwrap();
     let init_index = empty_index();
     std::fs::write(
-        tmp.path().join("data").join("releases.json"),
+        tmp.path().join("data").join("releases.v2.json"),
         init_index.to_json_pretty().unwrap(),
     )
     .unwrap();
@@ -1646,7 +1646,7 @@ pub fn setup_test_release_for_cite(withdrawn_reason: Option<&str>) -> (TempDir, 
 }
 
 /// Records known source issues on the first release row of the workspace cache at `workspace`,
-/// as a maintainer adds them to `data/releases.json` by hand.
+/// as a maintainer adds them to `data/releases.v2.json` by hand.
 #[allow(dead_code)]
 pub fn add_source_issues(workspace: &Path, issues: &[&str]) {
     let mut index = ods::index::OdsReleaseIndex::load_from_workspace(workspace).unwrap().unwrap();

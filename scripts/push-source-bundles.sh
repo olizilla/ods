@@ -6,7 +6,7 @@
 # ghcr.io/olizilla/<repository>:<date>, once. For each release, in order:
 #
 #   - scripts/verify-trud-bundle.sh checks NHS's signature against the key pinned in
-#     data/releases.json, and that the signed checksum is the zip's;
+#     data/releases.v2.json, and that the signed checksum is the zip's;
 #   - a tag that already names this digest is skipped;
 #   - a tag that names a different digest is refused, and nothing is pushed for that date: if NHS
 #     ever republishes a date, that is news to report, not a tag to overwrite.

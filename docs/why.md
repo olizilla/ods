@@ -9,7 +9,7 @@
 $ ods pull
   2026-09-25    ████████████████████  28MB   4 files  from ods.fyi  in 3.9s
   dataset       ods-data/2026-09-25_0.2.0
-  verified      sha256 from releases.json
+  verified      sha256 from releases.v2.json
   linked        current → releases/2026-09-25
 
 $ ods find --gp --in SW9
@@ -87,7 +87,7 @@ The republisher ([@olizilla]) runs those steps for you, in CI. As a researcher y
 
 ## Trust or verify
 
-Releases are announced via `releases.json`. That's the trust anchor. It lists every release by its hash. The git repo is the record of what happened to the `releases.json`. From that, `ods pull` always checks you got the correct bytes for a release.
+Releases are announced via `releases.v2.json`. That's the trust anchor. It lists every release by its hash. The git repo is the record of what happened to the `releases.v2.json`. From that, `ods pull` always checks you got the correct bytes for a release.
 
 I don't sign releases. Why trust me with a key pair? Who even am [I](https://oli.zilla.org.uk/)? Releases can be verified at any time by rebuilding them. It takes 6s per dataset on my 4yr old laptop. Rebuilding requires access to the source zip but a free TRUD account is a low bar.
 

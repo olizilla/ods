@@ -34,6 +34,7 @@ mod pipeline;
 mod provenance_lifecycle_test;
 mod pull_index_flag_test;
 mod pull_oci_test;
+mod pull_readable_test;
 mod pull_test;
 mod release_index_test;
 mod reproducibility_test;

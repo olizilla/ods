@@ -21,7 +21,7 @@ function walkDir(base: string, current: string = base): string[] {
   return results;
 }
 
-// The source every release index here lists releases of: the header data/releases.json has.
+// The source every release index here lists releases of: the header data/releases.v2.json has.
 // The dataset version this ods builds (data/datapackage.json), so a dataset bump needs no edit here.
 const datasetVersion: string = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, '../../../data/datapackage.json'), 'utf8'),
@@ -97,7 +97,7 @@ describe('End-to-End Worker & OCI Registry via Miniflare', () => {
       fs.writeFileSync(
         buildIndexPath,
         JSON.stringify({
-          $schema: 'https://ods.fyi/schema/releases.v1.json',
+          $schema: 'https://ods.fyi/schema/releases.v2.json',
           name: 'ods-data',
           source: indexSource,
           mirrors: [],
@@ -147,7 +147,7 @@ describe('End-to-End Worker & OCI Registry via Miniflare', () => {
 
       // 3. The release index row for this dataset, as `ods make release` writes it
       const releasesJson = {
-        $schema: 'https://ods.fyi/schema/releases.v1.json',
+        $schema: 'https://ods.fyi/schema/releases.v2.json',
         name: 'ods-data',
         source: indexSource,
         mirrors: [{ url: `${serverUrl}/v2/ods-data` }],
@@ -183,14 +183,14 @@ describe('End-to-End Worker & OCI Registry via Miniflare', () => {
         await bucket.put(relKey, fileContent);
       }
 
-      await bucket.put('releases.json', new TextEncoder().encode(JSON.stringify(releasesJson, null, 2)));
+      await bucket.put('releases.v2.json', new TextEncoder().encode(JSON.stringify(releasesJson, null, 2)));
 
       // 5. Run ods pull from the Miniflare server
       execFileSync(odsBin, ['pull', '2026-07-31', '--verbose', '--no-progress'], {
         cwd: workspaceDir,
         env: {
           ...process.env,
-          ODS_RELEASE_INDEX_URL: `${serverUrl}/releases.json`,
+          ODS_RELEASE_INDEX_URL: `${serverUrl}/releases.v2.json`,
         },
         stdio: 'pipe',
       });
@@ -263,12 +263,12 @@ describe('End-to-End Worker & OCI Registry via Miniflare', () => {
     expect(body2).toEqual(v2Bytes);
   });
 
-  it('Acceptance 11: Frontier release resolution through /releases.json', async () => {
+  it('Acceptance 11: Frontier release resolution through /releases.v2.json', async () => {
     const bucket = await mf.getR2Bucket('BUCKET');
 
     // Frontier release newer than baked index
     const frontierIndex = {
-      $schema: 'https://ods.fyi/schema/releases.v1.json',
+      $schema: 'https://ods.fyi/schema/releases.v2.json',
       name: 'ods-data',
       source: indexSource,
       mirrors: [{ url: `${serverUrl}/v2/ods-data` }],
@@ -288,9 +288,9 @@ describe('End-to-End Worker & OCI Registry via Miniflare', () => {
         },
       ],
     };
-    await bucket.put('releases.json', new TextEncoder().encode(JSON.stringify(frontierIndex)));
+    await bucket.put('releases.v2.json', new TextEncoder().encode(JSON.stringify(frontierIndex)));
 
-    const res = await mf.dispatchFetch(`${serverUrl}/releases.json`);
+    const res = await mf.dispatchFetch(`${serverUrl}/releases.v2.json`);
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-cache');
     const indexData = (await res.json()) as typeof frontierIndex;

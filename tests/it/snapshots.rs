@@ -776,6 +776,11 @@ fn snapshot_pull() {
     fs::create_dir_all(&fix_dir_2).unwrap();
     let (digest2, manifest_bytes2, files2, total2) = build_padded_oci_release(&fix_dir_2, "2026-07-31", "0.1.0", 3_145_728);
 
+    // R8: a release this ods reads (dataset 0.2.0) in an index that also lists dataset 0.3.0
+    let fix_dir_3 = tmp.path().join("fixture_2026-09-25");
+    fs::create_dir_all(&fix_dir_3).unwrap();
+    let (digest3, manifest_bytes3, files3, total3) = build_padded_oci_release(&fix_dir_3, "2026-09-25", "0.2.0", 3_145_728);
+
     let mut routes = std::collections::HashMap::new();
     routes.insert(format!("/v2/ods-data/manifests/{}", digest1), manifest_bytes1);
     for (_, d, b) in &files1 {
@@ -783,6 +788,10 @@ fn snapshot_pull() {
     }
     routes.insert(format!("/v2/ods-data/manifests/{}", digest2), manifest_bytes2);
     for (_, d, b) in &files2 {
+        routes.insert(format!("/v2/ods-data/blobs/{}", d), b.clone());
+    }
+    routes.insert(format!("/v2/ods-data/manifests/{}", digest3), manifest_bytes3);
+    for (_, d, b) in &files3 {
         routes.insert(format!("/v2/ods-data/blobs/{}", d), b.clone());
     }
 
@@ -860,6 +869,61 @@ fn snapshot_pull() {
     };
     actual_cases.push(run_case_full(&issues_case, None, Some(issues_tmp.path()), &[]));
     case_names.push(issues_case.cmd_str);
+
+    // R8: the newest release, 2026-10-23, has only dataset 0.3.0, and 2026-09-25 has 0.2.0 and
+    // 0.3.0. This ods reads 0.2.x: it passes over 2026-10-23, pulls 2026-09-25 at 0.2.0, refuses
+    // 2026-10-23 by name, and lists each 0.3.0 as needing a newer ods.
+    let mut newer_index = make_v1_index(&[
+        (
+            "2026-10-23",
+            "ABDD194B1569D5FF3CDD81D618847F05642BD43C5B15D6CD43D8289B7466D801",
+            38_200_000,
+            &[("0.3.0", "sha256:3030000000000000000000000000000000000000000000000000000000001023")],
+        ),
+        (
+            "2026-09-25",
+            "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
+            total3,
+            &[
+                ("0.2.0", &digest3),
+                ("0.3.0", "sha256:3030000000000000000000000000000000000000000000000000000000000925"),
+            ],
+        ),
+    ]);
+    newer_index.mirrors = index.mirrors.clone();
+    newer_index.releases[1].datasets[0].bytes = total3;
+    let newer_bytes = serde_json::to_vec_pretty(&newer_index).unwrap();
+    let newer_tmp = tempfile::TempDir::new().expect("create tempdir");
+    fs::write(newer_tmp.path().join("newer.json"), &newer_bytes).unwrap();
+    let newer_cases = [
+        TestCase {
+            cmd_str: "COLUMNS=100 ods pull --index newer.json",
+            columns: Some(100),
+            args: vec!["pull", "--index", "newer.json"],
+            use_input: false,
+        },
+        TestCase {
+            cmd_str: "COLUMNS=100 ods pull 2026-10-23 --index newer.json",
+            columns: Some(100),
+            args: vec!["pull", "2026-10-23", "--index", "newer.json"],
+            use_input: false,
+        },
+    ];
+    for case in &newer_cases {
+        actual_cases.push(run_case_full(case, None, Some(newer_tmp.path()), &[]));
+        case_names.push(case.cmd_str);
+    }
+    // Listed from a directory with no workspace, so every row this ods reads is remote
+    let list_tmp = tempfile::TempDir::new().expect("create tempdir");
+    fs::write(list_tmp.path().join("newer.json"), &newer_bytes).unwrap();
+    let list_case = TestCase {
+        cmd_str: "COLUMNS=100 ods pull --list --index newer.json",
+        columns: Some(100),
+        args: vec!["pull", "--list", "--index", "newer.json"],
+        use_input: false,
+    };
+    actual_cases.push(run_case_full(&list_case, None, Some(list_tmp.path()), &[]));
+    case_names.push(list_case.cmd_str);
 
     let _ = stop_server.send(());
     check_snapshot("pull.txt", &actual_cases, &case_names);

@@ -299,7 +299,7 @@ fn test_pull_list_from_a_directory_beside_ods_data_leaves_it_alone() {
         &[("1.0.0", "sha256:0f2a000000000000000000000000000000000000000000000000000000000000")],
     )]);
     let served = serde_json::to_vec_pretty(&index).unwrap();
-    let (url, stop_server) = common::serve_json(served.clone(), "/releases.json");
+    let (url, stop_server) = common::serve_json(served.clone(), "/releases.v2.json");
     let pull_list = |dir: &Path| {
         common::ods_cmd().current_dir(dir).env("ODS_RELEASE_INDEX_URL", &url).args(["pull", "--list"]).output().expect("run ods pull --list")
     };
@@ -317,6 +317,52 @@ fn test_pull_list_from_a_directory_beside_ods_data_leaves_it_alone() {
     let _ = stop_server.send(());
     assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
     assert_eq!(fs::read(ws.join("_releases.json")).unwrap(), served, "listing from the directory holding ods_data refreshes its cache");
+}
+
+// W2: the workspace keeps one index file. An ods 0.2.3 or earlier left a v1 `_releases.json`: this
+// ods reads it, and the next pull rewrites that same file at v2, with no second index file.
+#[test]
+fn test_a_v1_releases_json_is_read_and_the_next_pull_rewrites_it_at_v2() {
+    common::use_baked_fixture();
+    let tmp = TempDir::new().unwrap();
+    let ws = tmp.path().join("ods_data");
+    fs::create_dir_all(&ws).unwrap();
+    let mut index = common::make_v1_index(&[(
+        "2026-08-28",
+        "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
+        37_000_000,
+        &[("0.2.0", "sha256:0f2a000000000000000000000000000000000000000000000000000000000000")],
+    )]);
+    index.schema = ods::index::RELEASES_SCHEMA_V1_URL.to_string();
+    let v1_bytes = index.to_json_pretty().unwrap().into_bytes();
+    fs::write(ws.join("_releases.json"), &v1_bytes).unwrap();
+    let pull_list = |index_url: &str| {
+        common::ods_cmd()
+            .current_dir(tmp.path())
+            .env("ODS_RELEASE_INDEX_URL", index_url)
+            .args(["pull", "--list"])
+            .output()
+            .expect("run ods pull --list")
+    };
+
+    // Offline, the v1 cache is the index: it marks the workspace and its row is listed
+    let output = pull_list("http://127.0.0.1:9/unreachable.json");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "stderr: {stderr}");
+    assert!(stderr.is_empty(), "no notice about the cache, got: {stderr}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("  ○ 2026-08-28  v0.2.0   remote\n"));
+    assert_eq!(fs::read(ws.join("_releases.json")).unwrap(), v1_bytes);
+
+    // Online, the fetched v2 index replaces it in the same file
+    index.schema = ods::index::RELEASES_SCHEMA_V2_URL.to_string();
+    let served = index.to_json_pretty().unwrap().into_bytes();
+    let (url, stop_server) = common::serve_json(served.clone(), "/releases.v2.json");
+    let output = pull_list(&url);
+    let _ = stop_server.send(());
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(fs::read(ws.join("_releases.json")).unwrap(), served, "the next pull rewrites _releases.json at v2");
+    let entries: Vec<String> = fs::read_dir(&ws).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(entries, ["_releases.json"], "one index file, and nothing else written by a listing");
 }
 
 /// `ods trud pull --local-archive` installs a release, so it creates a workspace when it finds none.

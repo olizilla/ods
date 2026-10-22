@@ -6,7 +6,7 @@ name: Build dataset
 # - witness (macos-15): Ensure `ods make` gives reproducible outout across different architectures.
 # - primary (ubuntu-24.04): Builds the release. Checks output hash matches the one created by witness.
 #   Pushes the parquet image to ghcr.io/olizilla/ods-data
-# - candidate: propose and update to releases.json. PR it to announce the new release.
+# - candidate: propose and update to releases.v2.json. PR it to announce the new release.
 
 on:
   workflow_dispatch:
@@ -303,7 +303,7 @@ jobs:
         run: |
           jq --arg a "https://ods.fyi/v2/$REPOSITORY" --arg b "https://ghcr.io/v2/olizilla/$REPOSITORY" \
             '.mirrors = [{url: $a}, {url: $b}]' \
-            data/releases.json >candidate-full.json
+            data/releases.v2.json >candidate-full.json
           if [[ "$REPOSITORY" == "ods-data-rehearsal" ]]; then
             ods make release --input "release/$DATE" --index candidate-full.json --rehearsal
           else
@@ -364,7 +364,7 @@ jobs:
             ($rows | map(.source.version)) as $recorded_dates
             | .releases = ([.releases[] | select(.source.version as $d | ($recorded_dates | index($d)) == null)] + $rows
                            | sort_by(.source.version) | reverse)
-          ' data/releases.json >"$RUNNER_TEMP/candidate.json"
+          ' data/releases.v2.json >"$RUNNER_TEMP/candidate.json"
 
       - name: Write the job summary
         env:

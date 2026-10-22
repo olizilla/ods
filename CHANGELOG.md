@@ -2,6 +2,18 @@
 
 All notable changes to the `ods` tool will be documented in this file.
 
+## [0.2.4] - 2026-10-22
+
+Builds dataset 0.2.0.
+
+### Changed
+- `ods pull` takes the newest dataset version this ods reads, names newer ones, and refuses a release it
+  can't read. Below 1.0, a minor version counts as a major.
+- The release index is `releases.v2.json`. `releases.json` stays as it is for ods 0.2.3 and earlier.
+
+### Fixed
+- Reading a dataset's metadata accepts fields a later dataset version leaves out.
+
 ## [0.2.3] - 2026-09-29
 
 Builds dataset 0.2.0.

@@ -62,7 +62,7 @@ Run `ods pull` to fetch and verify, then explore it with `ods find`.
 $ ods pull
   2026-09-25    ████████████████████  28MB   4 files  from ods.fyi  in 6.0s
   dataset       ods-data/2026-09-25_0.2.0
-  verified      sha256 from releases.json
+  verified      sha256 from releases.v2.json
   linked        current → releases/2026-09-25
 
 $ ods find --gp --in SW9

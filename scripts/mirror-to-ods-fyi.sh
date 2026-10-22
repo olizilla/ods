@@ -13,14 +13,14 @@
 #        v2/<repository>/blobs/sha256/<hex>
 #        v2/<repository>/manifests/{<date>_<version>, <date>}
 #      Never `latest`: that tag is what https://ods.fyi/orgs.parquet serves, and it moves with
-#      releases.json, in scripts/bless-release.sh, so the two can't disagree.
+#      releases.v2.json, in scripts/bless-release.sh, so the two can't disagree.
 #   4. with --publish, upload with `op run --env-file=.r2.env -- rclone copy`: blobs first, then
 #      manifests, then re-verify every key from https://ods.fyi/v2/<repository>/…: each blob's
 #      own SHA-256 against its name, and each manifest tag's bytes against the manifest digest. A
 #      digest is only a promise until it's been fetched back.
 #
 # A dry run by default: it always prints the keys, in upload order, and only uploads (and
-# re-verifies) with --publish. It never uploads releases.json or moves `latest` — blessing stays a
+# re-verifies) with --publish. It never uploads releases.v2.json or moves `latest` — blessing stays a
 # deliberate, separate step, and this script ends by naming the script that does it.
 #
 set -euo pipefail
@@ -155,5 +155,5 @@ else
   echo "  SHA-256 against its name, and each manifest tag's bytes against $digest"
 fi
 
-echo "* releases.json and the latest tag are never touched here. To bless this release, commit"
-echo "  the index as data/releases.json, then run: scripts/bless-release.sh --publish"
+echo "* releases.v2.json and the latest tag are never touched here. To bless this release, commit"
+echo "  the index as data/releases.v2.json, then run: scripts/bless-release.sh --publish"

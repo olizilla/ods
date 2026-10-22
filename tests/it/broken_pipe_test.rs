@@ -59,7 +59,7 @@ fn closed_stdout_pipe_exits_quietly() {
     index.validate().expect("fixture index is valid");
 
     let tmp = tempfile::TempDir::new().expect("temp dir for index file");
-    let index_path = tmp.path().join("releases.json");
+    let index_path = tmp.path().join("releases.v2.json");
     std::fs::write(&index_path, serde_json::to_string(&index).unwrap()).expect("write index");
 
     // `cmd` is a local (not a temporary in the `.spawn()` chain) so its cwd/HOME

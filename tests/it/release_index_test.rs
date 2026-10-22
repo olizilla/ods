@@ -6,10 +6,10 @@ use ods::index::OdsReleaseIndex;
 
 #[test]
 fn test_baked_index_parses_and_validates() -> Result<()> {
-    // The compiled data/releases.json itself: `baked()` reads the fixture in a test process.
+    // The compiled data/releases.v2.json itself: `baked()` reads the fixture in a test process.
     let index = OdsReleaseIndex::from_slice(ods::index::BAKED_RELEASES_JSON_BYTES)?;
     index.validate()?;
-    assert_eq!(index.schema, ods::index::RELEASES_SCHEMA_V1_URL);
+    assert_eq!(index.schema, ods::index::RELEASES_SCHEMA_V2_URL);
     assert_eq!(index.name, "ods-data");
     assert_eq!(index.source.title, "NHS Organisation Data Service XML Data");
     assert_eq!(
@@ -22,17 +22,17 @@ fn test_baked_index_parses_and_validates() -> Result<()> {
 
 #[test]
 fn test_baked_index_matches_its_schema() -> Result<()> {
-    let schema_str = include_str!("../../worker/schema/releases.v1.json");
+    let schema_str = include_str!("../../worker/schema/releases.v2.json");
     let schema_json: serde_json::Value = serde_json::from_str(schema_str)?;
     let validator = jsonschema::validator_for(&schema_json)
         .map_err(|e| anyhow::anyhow!("Invalid schema: {}", e))?;
 
-    // 1. Validate baked data/releases.json
-    let baked_str = include_str!("../../data/releases.json");
+    // 1. Validate baked data/releases.v2.json
+    let baked_str = include_str!("../../data/releases.v2.json");
     let baked_json: serde_json::Value = serde_json::from_str(baked_str)?;
     let errors: Vec<_> = validator.iter_errors(&baked_json).collect();
-    println!("data/releases.json validated against worker/schema/releases.v1.json: {} errors", errors.len());
-    assert!(errors.is_empty(), "data/releases.json schema errors: {:?}", errors);
+    println!("data/releases.v2.json validated against worker/schema/releases.v2.json: {} errors", errors.len());
+    assert!(errors.is_empty(), "data/releases.v2.json schema errors: {:?}", errors);
 
     // 2. Validate index built by Task 7's test builder
     let built_index = make_v1_index(&[(
@@ -60,6 +60,27 @@ fn test_baked_index_matches_its_schema() -> Result<()> {
     Ok(())
 }
 
+// v1 is frozen for ods 0.2.3 and earlier: data/releases.json still matches releases.v1.json and
+// lists dataset 0.2.x only, and this ods still reads an index at v1, from --index or
+// ODS_RELEASE_INDEX_URL.
+#[test]
+fn test_the_frozen_v1_index_still_matches_its_schema_and_is_read() -> Result<()> {
+    let schema_json: serde_json::Value = serde_json::from_str(include_str!("../../worker/schema/releases.v1.json"))?;
+    let validator = jsonschema::validator_for(&schema_json).map_err(|e| anyhow::anyhow!("Invalid schema: {}", e))?;
+    let frozen_str = include_str!("../../data/releases.json");
+    let frozen_json: serde_json::Value = serde_json::from_str(frozen_str)?;
+    let errors: Vec<_> = validator.iter_errors(&frozen_json).collect();
+    assert!(errors.is_empty(), "data/releases.json schema errors: {:?}", errors);
+
+    let frozen = OdsReleaseIndex::from_slice(frozen_str.as_bytes())?;
+    frozen.validate()?;
+    assert_eq!(frozen.schema, ods::index::RELEASES_SCHEMA_V1_URL);
+    for dataset in frozen.releases.iter().flat_map(|r| &r.datasets) {
+        assert!(dataset.dataset_version().starts_with("0.2."), "v1 lists dataset 0.2.x only: {}", dataset.version);
+    }
+    Ok(())
+}
+
 // docs/release-index.md's example is an index both the schema and ods accept.
 #[test]
 fn test_the_documented_example_is_a_valid_index() -> Result<()> {
@@ -67,7 +88,7 @@ fn test_the_documented_example_is_a_valid_index() -> Result<()> {
     let after = doc.split("## Example").nth(1).expect("an Example section");
     let example = after.split("```json").nth(1).and_then(|b| b.split("```").next()).expect("a json block");
 
-    let schema_json: serde_json::Value = serde_json::from_str(include_str!("../../worker/schema/releases.v1.json"))?;
+    let schema_json: serde_json::Value = serde_json::from_str(include_str!("../../worker/schema/releases.v2.json"))?;
     let validator = jsonschema::validator_for(&schema_json).map_err(|e| anyhow::anyhow!("Invalid schema: {}", e))?;
     let example_json: serde_json::Value = serde_json::from_str(example)?;
     let errors: Vec<_> = validator.iter_errors(&example_json).collect();
@@ -135,7 +156,7 @@ fn test_built_trud_archive_package_matches_its_schema() -> Result<()> {
 #[test]
 fn test_index_rejects_duplicate_version_in_release() {
     let json = r#"{
-      "$schema": "https://ods.fyi/schema/releases.v1.json",
+      "$schema": "https://ods.fyi/schema/releases.v2.json",
       "name": "ods-data",
       "source": {
         "title": "NHS Organisation Data Service XML Data",
@@ -182,7 +203,7 @@ fn test_index_rejects_duplicate_version_in_release() {
 #[test]
 fn test_index_rejects_uppercase_manifest_digest() {
     let json = r#"{
-      "$schema": "https://ods.fyi/schema/releases.v1.json",
+      "$schema": "https://ods.fyi/schema/releases.v2.json",
       "name": "ods-data",
       "source": {
         "title": "NHS Organisation Data Service XML Data",
@@ -277,15 +298,15 @@ fn test_resolve_prefers_highest_non_withdrawn_semver() -> Result<()> {
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
         &[
-            ("1.0.0", "sha256:7c4a000000000000000000000000000000000000000000000000000000000000"),
-            ("1.0.1", "sha256:0f2a000000000000000000000000000000000000000000000000000000000000"),
+            ("0.2.0", "sha256:7c4a000000000000000000000000000000000000000000000000000000000000"),
+            ("0.2.1", "sha256:0f2a000000000000000000000000000000000000000000000000000000000000"),
         ],
     )]);
     index.releases[0].datasets[0].withdrawn = Some("roles table truncated".to_string());
 
     let res = index.resolve(Some("2026-07-31"))?;
     assert_eq!(res.release.source.version, "2026-07-31");
-    assert_eq!(res.dataset.dataset_version(), "1.0.1");
+    assert_eq!(res.dataset.dataset_version(), "0.2.1");
     Ok(())
 }
 
@@ -295,14 +316,14 @@ fn test_resolve_delivers_withdrawn_when_all_versions_for_date_withdrawn() -> Res
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.0", "sha256:7c4a000000000000000000000000000000000000000000000000000000000000")],
+        &[("0.2.0", "sha256:7c4a000000000000000000000000000000000000000000000000000000000000")],
     )]);
     index.releases[0].datasets[0].withdrawn =
         Some("roles table truncated at 65535 rows by a bad build".to_string());
 
     let res = index.resolve(Some("2026-07-31"))?;
     assert_eq!(res.release.source.version, "2026-07-31");
-    assert_eq!(res.dataset.dataset_version(), "1.0.0");
+    assert_eq!(res.dataset.dataset_version(), "0.2.0");
     assert!(res.dataset.is_withdrawn());
     assert_eq!(
         res.dataset.withdrawn.as_deref(),
@@ -340,23 +361,23 @@ fn test_resolve_none_skips_withdrawn_newest_date() -> Result<()> {
             "2026-07-31",
             "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
             37983173,
-            &[("1.0.0", "sha256:2222000000000000000000000000000000000000000000000000000000000000")],
+            &[("0.2.0", "sha256:2222000000000000000000000000000000000000000000000000000000000000")],
         ),
         (
             "2026-05-29",
             "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
             37983173,
-            &[("1.0.0", "sha256:1111000000000000000000000000000000000000000000000000000000000000")],
+            &[("0.2.0", "sha256:1111000000000000000000000000000000000000000000000000000000000000")],
         ),
     ]);
     index.releases[0].datasets[0].withdrawn = Some("critical corruption in roles".to_string());
 
     let res = index.resolve(None)?;
     assert_eq!(res.release.source.version, "2026-05-29");
-    assert_eq!(res.dataset.dataset_version(), "1.0.0");
+    assert_eq!(res.dataset.dataset_version(), "0.2.0");
     assert_eq!(res.skipped.len(), 1);
     assert_eq!(res.skipped[0].0.source.version, "2026-07-31");
-    assert_eq!(res.skipped[0].1.dataset_version(), "1.0.0");
+    assert_eq!(res.skipped[0].1.dataset_version(), "0.2.0");
     Ok(())
 }
 
@@ -367,7 +388,7 @@ fn test_resolve_none_fails_when_every_release_is_withdrawn() {
             "2026-07-31",
             "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
             37983173,
-            &[("1.0.0", "sha256:2222000000000000000000000000000000000000000000000000000000000000")],
+            &[("0.2.0", "sha256:2222000000000000000000000000000000000000000000000000000000000000")],
         ),
     ]);
     index.releases[0].datasets[0].withdrawn = Some("critical corruption in roles".to_string());
@@ -452,28 +473,28 @@ fn test_select_dataset_helper() {
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
         &[
-            ("1.0.0", "sha256:1111000000000000000000000000000000000000000000000000000000000000"),
-            ("1.0.1", "sha256:2222000000000000000000000000000000000000000000000000000000000000"),
-            ("1.0.2", "sha256:3333000000000000000000000000000000000000000000000000000000000000"),
+            ("0.2.0", "sha256:1111000000000000000000000000000000000000000000000000000000000000"),
+            ("0.2.1", "sha256:2222000000000000000000000000000000000000000000000000000000000000"),
+            ("0.2.2", "sha256:3333000000000000000000000000000000000000000000000000000000000000"),
         ],
     )]);
 
-    // With all active: returns highest active (1.0.2, false)
+    // With all active: returns highest active (0.2.2, false)
     let (ds, is_withdrawn) = ods::index::select_dataset(&index.releases[0]).unwrap();
-    assert_eq!(ds.dataset_version(), "1.0.2");
+    assert_eq!(ds.dataset_version(), "0.2.2");
     assert!(!is_withdrawn);
 
-    // With 1.0.2 withdrawn: returns highest active (1.0.1, false)
-    index.releases[0].datasets[2].withdrawn = Some("bug in 1.0.2".to_string());
+    // With 0.2.2 withdrawn: returns highest active (0.2.1, false)
+    index.releases[0].datasets[2].withdrawn = Some("bug in 0.2.2".to_string());
     let (ds, is_withdrawn) = ods::index::select_dataset(&index.releases[0]).unwrap();
-    assert_eq!(ds.dataset_version(), "1.0.1");
+    assert_eq!(ds.dataset_version(), "0.2.1");
     assert!(!is_withdrawn);
 
-    // With all withdrawn: returns highest withdrawn (1.0.2, true)
-    index.releases[0].datasets[0].withdrawn = Some("bug in 1.0.0".to_string());
-    index.releases[0].datasets[1].withdrawn = Some("bug in 1.0.1".to_string());
+    // With all withdrawn: returns highest withdrawn (0.2.2, true)
+    index.releases[0].datasets[0].withdrawn = Some("bug in 0.2.0".to_string());
+    index.releases[0].datasets[1].withdrawn = Some("bug in 0.2.1".to_string());
     let (ds, is_withdrawn) = ods::index::select_dataset(&index.releases[0]).unwrap();
-    assert_eq!(ds.dataset_version(), "1.0.2");
+    assert_eq!(ds.dataset_version(), "0.2.2");
     assert!(is_withdrawn);
 
     // With empty datasets: returns None
@@ -520,7 +541,7 @@ fn test_precedence_index_flag_wins_over_all() -> Result<()> {
         &[("1.0.0", "sha256:0000000000000000000000000000000000000000000000000000000000000002")],
     )]);
     let fetcher = MockPrecedenceFetcher {
-        raw_response: Some((remote_index.to_json_pretty()?.into_bytes(), "https://ods.fyi/v2/releases.json".to_string())),
+        raw_response: Some((remote_index.to_json_pretty()?.into_bytes(), "https://ods.fyi/v2/releases.v2.json".to_string())),
     };
 
     // Flag index file
@@ -530,7 +551,7 @@ fn test_precedence_index_flag_wins_over_all() -> Result<()> {
         37983173,
         &[("1.0.0", "sha256:0000000000000000000000000000000000000000000000000000000000000003")],
     )]);
-    let flag_path = tmp.path().join("flag_releases.json");
+    let flag_path = tmp.path().join("flag_index.json");
     std::fs::write(&flag_path, flag_index.to_json_pretty()?)?;
 
     let (index, origin) = resolve_index(
@@ -572,7 +593,7 @@ fn test_precedence_remote_wins_over_cache_and_baked() -> Result<()> {
         &[("1.0.0", "sha256:0000000000000000000000000000000000000000000000000000000000000002")],
     )]);
     let fetcher = MockPrecedenceFetcher {
-        raw_response: Some((remote_index.to_json_pretty()?.into_bytes(), "https://ods.fyi/v2/releases.json".to_string())),
+        raw_response: Some((remote_index.to_json_pretty()?.into_bytes(), "https://ods.fyi/v2/releases.v2.json".to_string())),
     };
 
     let (index, origin) = resolve_index(
@@ -584,7 +605,7 @@ fn test_precedence_remote_wins_over_cache_and_baked() -> Result<()> {
     )?;
 
     match origin {
-        IndexOrigin::Fetched(url) => assert_eq!(url, "https://ods.fyi/v2/releases.json"),
+        IndexOrigin::Fetched(url) => assert_eq!(url, "https://ods.fyi/v2/releases.v2.json"),
         _ => panic!("Expected IndexOrigin::Fetched, got {:?}", origin),
     }
     assert_eq!(index.releases[0].datasets[0].manifest_digest, "sha256:0000000000000000000000000000000000000000000000000000000000000002");
@@ -757,7 +778,7 @@ fn test_invalid_remote_fetch_warns_and_falls_back_to_cache() -> Result<()> {
     std::fs::write(&cache_path, cache_index.to_json_pretty()?)?;
 
     let fetcher = MockPrecedenceFetcher {
-        raw_response: Some((b"not valid json".to_vec(), "https://ods.fyi/v2/releases.json".to_string())),
+        raw_response: Some((b"not valid json".to_vec(), "https://ods.fyi/v2/releases.v2.json".to_string())),
     };
 
     let (index, origin) = resolve_index(
@@ -779,7 +800,7 @@ fn test_invalid_remote_fetch_warns_and_falls_back_to_cache() -> Result<()> {
 #[test]
 fn test_index_with_multiple_fingerprints_roundtrips_in_order() -> Result<()> {
     let json = r#"{
-  "$schema": "https://ods.fyi/schema/releases.v1.json",
+  "$schema": "https://ods.fyi/schema/releases.v2.json",
   "name": "ods-data",
   "source": {
     "title": "NHS Organisation Data Service XML Data",
@@ -811,7 +832,7 @@ fn test_index_with_multiple_fingerprints_roundtrips_in_order() -> Result<()> {
 #[test]
 fn test_index_rejects_empty_fingerprints() {
     let json = r#"{
-  "$schema": "https://ods.fyi/schema/releases.v1.json",
+  "$schema": "https://ods.fyi/schema/releases.v2.json",
   "name": "ods-data",
   "source": {
     "title": "NHS Organisation Data Service XML Data",
@@ -834,7 +855,7 @@ fn test_index_rejects_empty_fingerprints() {
 #[test]
 fn test_index_rejects_duplicate_fingerprint() {
     let json = r#"{
-  "$schema": "https://ods.fyi/schema/releases.v1.json",
+  "$schema": "https://ods.fyi/schema/releases.v2.json",
   "name": "ods-data",
   "source": {
     "title": "NHS Organisation Data Service XML Data",
@@ -861,7 +882,7 @@ fn test_index_rejects_duplicate_fingerprint() {
 fn test_index_rejects_invalid_fingerprint_length_or_charset() {
     // 39-character entry
     let json_39 = r#"{
-  "$schema": "https://ods.fyi/schema/releases.v1.json",
+  "$schema": "https://ods.fyi/schema/releases.v2.json",
   "name": "ods-data",
   "source": {
     "title": "NHS Organisation Data Service XML Data",
@@ -884,7 +905,7 @@ fn test_index_rejects_invalid_fingerprint_length_or_charset() {
 
     // lowercase entry
     let json_lower = r#"{
-  "$schema": "https://ods.fyi/schema/releases.v1.json",
+  "$schema": "https://ods.fyi/schema/releases.v2.json",
   "name": "ods-data",
   "source": {
     "title": "NHS Organisation Data Service XML Data",
@@ -908,7 +929,7 @@ fn test_index_rejects_invalid_fingerprint_length_or_charset() {
 
 #[test]
 fn test_schema_rejects_an_old_format_index() -> Result<()> {
-    let schema_str = include_str!("../../worker/schema/releases.v1.json");
+    let schema_str = include_str!("../../worker/schema/releases.v2.json");
     let schema_json: serde_json::Value = serde_json::from_str(schema_str)?;
     let validator = jsonschema::validator_for(&schema_json)
         .map_err(|e| anyhow::anyhow!("Invalid schema: {}", e))?;

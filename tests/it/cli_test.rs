@@ -49,7 +49,7 @@ fn test_cli_version_output_formatting() {
 #[test]
 fn test_cli_pull_list_output_formatting() {
     let tmp = TempDir::new().unwrap();
-    let idx_file = tmp.path().join("releases.json");
+    let idx_file = tmp.path().join("releases.v2.json");
     fs::write(&idx_file, common::baked_fixture_bytes()).unwrap();
 
     let output = ods_binary()
@@ -149,14 +149,14 @@ fn test_cli_pull_local_release_output() {
 
     let rel1 = ws.join("releases").join("2026-05-29");
     fs::create_dir_all(&rel1).unwrap();
-    common::write_fixture_parquet(&rel1.join("orgs.parquet"), "2026-05-29", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "1.0.1", "dummy parquet 1");
+    common::write_fixture_parquet(&rel1.join("orgs.parquet"), "2026-05-29", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "0.2.1", "dummy parquet 1");
 
     let (m1, _) = ods::commands::make_oci::build_manifest_from_dir(&rel1).unwrap();
     let d1 = m1.digest().unwrap();
 
     let rel2 = ws.join("releases").join("2026-06-26");
     fs::create_dir_all(&rel2).unwrap();
-    common::write_fixture_parquet(&rel2.join("orgs.parquet"), "2026-06-26", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "1.0.1", "dummy parquet 2");
+    common::write_fixture_parquet(&rel2.join("orgs.parquet"), "2026-06-26", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "0.2.1", "dummy parquet 2");
 
     let (m2, _) = ods::commands::make_oci::build_manifest_from_dir(&rel2).unwrap();
     let d2 = m2.digest().unwrap();
@@ -166,13 +166,13 @@ fn test_cli_pull_local_release_output() {
             "2026-06-26",
             "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
             37983173,
-            &[("1.0.1", &d2)],
+            &[("0.2.1", &d2)],
         ),
         (
             "2026-05-29",
             "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
             37983173,
-            &[("1.0.1", &d1)],
+            &[("0.2.1", &d1)],
         ),
     ]);
     let bytes = serde_json::to_vec_pretty(&index).unwrap();
@@ -870,7 +870,7 @@ fn test_staleness_nudge_emitted_on_table_and_suppressed_on_json() {
 #[test]
 fn test_error_without_cross_sigil_is_prefixed_with_cross_and_has_no_error_prefix() {
     let tmp = tempfile::tempdir().unwrap();
-    let idx_file = tmp.path().join("releases.json");
+    let idx_file = tmp.path().join("releases.v2.json");
     std::fs::write(&idx_file, common::baked_fixture_bytes()).unwrap();
     let output = ods_binary()
         .current_dir(tmp.path())

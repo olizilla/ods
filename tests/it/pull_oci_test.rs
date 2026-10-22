@@ -68,12 +68,12 @@ fn test_pull_oci_release_success_with_layer_verification() -> Result<()> {
     let prov_bytes = serde_json::to_vec_pretty(&prov)?;
     let prov_sha = format!("sha256:{:x}", sha2::Sha256::digest(&prov_bytes));
 
-    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "1.0.1", "dummy orgs parquet content");
+    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "0.2.1", "dummy orgs parquet content");
     let orgs_sha = format!("sha256:{:x}", sha2::Sha256::digest(&orgs_bytes));
 
     let dp = serde_json::json!({
         "name": "ods",
-        "version": "1.0.1",
+        "version": "0.2.1",
         "resources": []
     });
     let dp_bytes = serde_json::to_vec_pretty(&dp)?;
@@ -92,7 +92,7 @@ fn test_pull_oci_release_success_with_layer_verification() -> Result<()> {
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.1", &manifest_digest)],
+        &[("0.2.1", &manifest_digest)],
     )]);
 
     let mut responses = BTreeMap::new();
@@ -134,7 +134,7 @@ fn test_pull_oci_release_success_with_layer_verification() -> Result<()> {
     let ws_index = ods::index::OdsReleaseIndex::load_from_workspace(&workspace)?.unwrap();
     assert_eq!(ws_index.releases.len(), 1);
     assert_eq!(ws_index.releases[0].source.version, "2026-07-31");
-    assert_eq!(ws_index.releases[0].datasets[0].dataset_version(), "1.0.1");
+    assert_eq!(ws_index.releases[0].datasets[0].dataset_version(), "0.2.1");
 
     Ok(())
 }
@@ -150,7 +150,7 @@ fn test_pull_oci_refuses_when_manifest_digest_mismatches() {
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.1", "sha256:0f2a000000000000000000000000000000000000000000000000000000000000")],
+        &[("0.2.1", "sha256:0f2a000000000000000000000000000000000000000000000000000000000000")],
     )]);
 
     let mut responses = BTreeMap::new();
@@ -186,12 +186,12 @@ fn test_pull_oci_mirror_fallback_on_first_mirror_failure() -> Result<()> {
     let prov_bytes = serde_json::to_vec_pretty(&prov)?;
     let prov_sha = format!("sha256:{:x}", sha2::Sha256::digest(&prov_bytes));
 
-    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "1.0.1", "dummy orgs parquet content");
+    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "0.2.1", "dummy orgs parquet content");
     let orgs_sha = format!("sha256:{:x}", sha2::Sha256::digest(&orgs_bytes));
 
     let dp = serde_json::json!({
         "name": "ods",
-        "version": "1.0.1",
+        "version": "0.2.1",
         "resources": []
     });
     let dp_bytes = serde_json::to_vec_pretty(&dp)?;
@@ -211,7 +211,7 @@ fn test_pull_oci_mirror_fallback_on_first_mirror_failure() -> Result<()> {
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.1", &manifest_digest)],
+        &[("0.2.1", &manifest_digest)],
     )]);
     remote_index.mirrors = vec![
         MirrorEntry {
@@ -264,12 +264,12 @@ fn test_pull_oci_self_healing_on_corrupted_local_file() -> Result<()> {
     let prov_bytes = serde_json::to_vec_pretty(&prov)?;
     let prov_sha = format!("sha256:{:x}", sha2::Sha256::digest(&prov_bytes));
 
-    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "1.0.1", "legitimate orgs parquet content");
+    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "0.2.1", "legitimate orgs parquet content");
     let orgs_sha = format!("sha256:{:x}", sha2::Sha256::digest(&orgs_bytes));
 
     let dp = serde_json::json!({
         "name": "ods",
-        "version": "1.0.1",
+        "version": "0.2.1",
         "resources": []
     });
     let dp_bytes = serde_json::to_vec_pretty(&dp)?;
@@ -288,7 +288,7 @@ fn test_pull_oci_self_healing_on_corrupted_local_file() -> Result<()> {
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.1", &manifest_digest)],
+        &[("0.2.1", &manifest_digest)],
     )]);
 
     let mut responses = BTreeMap::new();
@@ -326,13 +326,13 @@ fn test_pull_oci_self_healing_on_corrupted_local_file() -> Result<()> {
 
 const ARCHIVE_SHA: &str = "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933";
 
-/// A registry that publishes dataset `1.0.1` of release 2026-07-31, and that release's bytes.
-fn registry_publishing_1_0_1(scratch: &Path) -> Result<(TestOciFetcher, Vec<u8>)> {
+/// A registry that publishes dataset `0.2.1` of release 2026-07-31, and that release's bytes.
+fn registry_publishing_0_2_1(scratch: &Path) -> Result<(TestOciFetcher, Vec<u8>)> {
     let prov_bytes = serde_json::to_vec_pretty(&serde_json::json!({ "written_by": "an older ods, and never a layer" }))?;
     let prov_sha = format!("sha256:{:x}", sha2::Sha256::digest(&prov_bytes));
-    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", ARCHIVE_SHA, "1.0.1", "the published orgs");
+    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", ARCHIVE_SHA, "0.2.1", "the published orgs");
     let orgs_sha = format!("sha256:{:x}", sha2::Sha256::digest(&orgs_bytes));
-    let dp_bytes = serde_json::to_vec_pretty(&serde_json::json!({ "name": "ods", "version": "1.0.1", "resources": [] }))?;
+    let dp_bytes = serde_json::to_vec_pretty(&serde_json::json!({ "name": "ods", "version": "0.2.1", "resources": [] }))?;
     let dp_sha = format!("sha256:{:x}", sha2::Sha256::digest(&dp_bytes));
 
     let fixture_dir = scratch.join("published");
@@ -343,7 +343,7 @@ fn registry_publishing_1_0_1(scratch: &Path) -> Result<(TestOciFetcher, Vec<u8>)
     let (manifest, manifest_bytes) = ods::commands::make_oci::build_manifest_from_dir(&fixture_dir)?;
     let manifest_digest = manifest.digest()?;
 
-    let remote_index = make_v1_index(&[("2026-07-31", ARCHIVE_SHA, 37983173, &[("1.0.1", &manifest_digest)])]);
+    let remote_index = make_v1_index(&[("2026-07-31", ARCHIVE_SHA, 37983173, &[("0.2.1", &manifest_digest)])]);
     let mut responses = BTreeMap::new();
     responses.insert(format!("manifests/{}", manifest_digest), manifest_bytes);
     responses.insert(format!("blobs/{}", prov_sha), prov_bytes);
@@ -369,17 +369,17 @@ fn test_pull_says_a_local_release_of_another_dataset_version_is_being_replaced()
     common::use_baked_fixture();
     let tmp = TempDir::new().unwrap();
     let workspace = tmp.path().join("ods_data");
-    let (fetcher, published_orgs) = registry_publishing_1_0_1(tmp.path())?;
+    let (fetcher, published_orgs) = registry_publishing_0_2_1(tmp.path())?;
 
-    // What an older `ods` built: the same release, dataset 1.0.0
+    // What an older `ods` built: the same release, dataset 0.2.0
     let rel_dir = workspace.join("releases").join("2026-07-31");
     fs::create_dir_all(&rel_dir)?;
-    fs::write(rel_dir.join("orgs.parquet"), common::fixture_parquet_bytes("2026-07-31", ARCHIVE_SHA, "1.0.0", "the older orgs"))?;
+    fs::write(rel_dir.join("orgs.parquet"), common::fixture_parquet_bytes("2026-07-31", ARCHIVE_SHA, "0.2.0", "the older orgs"))?;
 
     let said = pull_2026_07_31(&workspace, &fetcher)?;
 
     assert!(
-        said.contains("* releases/2026-07-31 holds dataset 1.0.0; replacing it with the published 1.0.1\n"),
+        said.contains("* releases/2026-07-31 holds dataset 0.2.0; replacing it with the published 0.2.1\n"),
         "an older dataset version is named as such, got:\n{said}"
     );
     assert!(!said.contains("corrupted"), "an older release isn't called corrupted, got:\n{said}");
@@ -392,7 +392,7 @@ fn test_pull_says_a_local_release_that_does_not_verify_does_not_verify() -> Resu
     common::use_baked_fixture();
     let tmp = TempDir::new().unwrap();
     let workspace = tmp.path().join("ods_data");
-    let (fetcher, published_orgs) = registry_publishing_1_0_1(tmp.path())?;
+    let (fetcher, published_orgs) = registry_publishing_0_2_1(tmp.path())?;
 
     let rel_dir = workspace.join("releases").join("2026-07-31");
     fs::create_dir_all(&rel_dir)?;
@@ -420,7 +420,7 @@ fn test_pull_oci_remote_index_selected_without_merge_contradiction_error() {
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.1", "sha256:0000000000000000000000000000000000000000000000000000000000000000")],
+        &[("0.2.1", "sha256:0000000000000000000000000000000000000000000000000000000000000000")],
     )]);
     tampered_index.mirrors = vec![MirrorEntry {
         url: "https://evil-mirror.example.com/v2/ods-data".to_string(),
@@ -458,7 +458,7 @@ fn test_failed_pull_removes_scratch_staging_directory() -> Result<()> {
     let prov_bytes = serde_json::to_vec_pretty(&prov)?;
     let prov_sha = format!("sha256:{:x}", sha2::Sha256::digest(&prov_bytes));
 
-    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "1.0.1", "dummy orgs parquet content");
+    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "0.2.1", "dummy orgs parquet content");
     let orgs_sha = format!("sha256:{:x}", sha2::Sha256::digest(&orgs_bytes));
 
     let fixture_dir = tmp.path().join("fixture_fail");
@@ -473,7 +473,7 @@ fn test_failed_pull_removes_scratch_staging_directory() -> Result<()> {
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.1", &manifest_digest)],
+        &[("0.2.1", &manifest_digest)],
     )]);
 
     let mut responses = BTreeMap::new();
@@ -531,12 +531,12 @@ fn test_successful_pull_leaves_no_scratch_staging_directory() -> Result<()> {
     let prov_bytes = serde_json::to_vec_pretty(&prov)?;
     let prov_sha = format!("sha256:{:x}", sha2::Sha256::digest(&prov_bytes));
 
-    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "1.0.1", "dummy orgs parquet content");
+    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "0.2.1", "dummy orgs parquet content");
     let orgs_sha = format!("sha256:{:x}", sha2::Sha256::digest(&orgs_bytes));
 
     let dp = serde_json::json!({
         "name": "ods",
-        "version": "1.0.1",
+        "version": "0.2.1",
         "resources": []
     });
     let dp_bytes = serde_json::to_vec_pretty(&dp)?;
@@ -555,7 +555,7 @@ fn test_successful_pull_leaves_no_scratch_staging_directory() -> Result<()> {
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.1", &manifest_digest)],
+        &[("0.2.1", &manifest_digest)],
     )]);
 
     let mut responses = BTreeMap::new();
@@ -609,12 +609,12 @@ fn test_pull_named_withdrawn_release_delivers_and_exits_1() -> Result<()> {
     let prov_bytes = serde_json::to_vec_pretty(&prov)?;
     let prov_sha = format!("sha256:{:x}", sha2::Sha256::digest(&prov_bytes));
 
-    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "1.0.0", "dummy orgs parquet content");
+    let orgs_bytes = common::fixture_parquet_bytes("2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "0.2.0", "dummy orgs parquet content");
     let orgs_sha = format!("sha256:{:x}", sha2::Sha256::digest(&orgs_bytes));
 
     let dp = serde_json::json!({
         "name": "ods",
-        "version": "1.0.0",
+        "version": "0.2.0",
         "resources": []
     });
     let dp_bytes = serde_json::to_vec_pretty(&dp)?;
@@ -633,7 +633,7 @@ fn test_pull_named_withdrawn_release_delivers_and_exits_1() -> Result<()> {
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.0", &manifest_digest)],
+        &[("0.2.0", &manifest_digest)],
     )]);
     remote_index.releases[0].datasets[0].withdrawn =
         Some("roles table truncated at 65535 rows by a bad build".to_string());
@@ -689,14 +689,14 @@ fn test_pull_cli_named_withdrawn_and_bare_pull_acceptance() -> Result<()> {
     // Create 2026-08-28 release
     let rel_28 = workspace.join("releases").join("2026-08-28");
     std::fs::create_dir_all(&rel_28)?;
-    common::write_fixture_parquet(&rel_28.join("orgs.parquet"), "2026-08-28", "ABDD194B1569D5FF3CDD81D618847F05642BD43C5B15D6CD43D8289B7466D801", "1.0.0", "dummy 28");
+    common::write_fixture_parquet(&rel_28.join("orgs.parquet"), "2026-08-28", "ABDD194B1569D5FF3CDD81D618847F05642BD43C5B15D6CD43D8289B7466D801", "0.2.0", "dummy 28");
     let (m_28, _) = ods::commands::make_oci::build_manifest_from_dir(&rel_28)?;
     let digest_28 = m_28.digest()?;
 
     // Create 2026-07-31 release
     let rel_31 = workspace.join("releases").join("2026-07-31");
     std::fs::create_dir_all(&rel_31)?;
-    common::write_fixture_parquet(&rel_31.join("orgs.parquet"), "2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "1.0.0", "dummy 31");
+    common::write_fixture_parquet(&rel_31.join("orgs.parquet"), "2026-07-31", "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933", "0.2.0", "dummy 31");
     let (m_31, _) = ods::commands::make_oci::build_manifest_from_dir(&rel_31)?;
     let digest_31 = m_31.digest()?;
 
@@ -706,13 +706,13 @@ fn test_pull_cli_named_withdrawn_and_bare_pull_acceptance() -> Result<()> {
             "2026-08-28",
             "ABDD194B1569D5FF3CDD81D618847F05642BD43C5B15D6CD43D8289B7466D801",
             38064419,
-            &[("1.0.0", &digest_28)],
+            &[("0.2.0", &digest_28)],
         ),
         (
             "2026-07-31",
             "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
             37983173,
-            &[("1.0.0", &digest_31)],
+            &[("0.2.0", &digest_31)],
         ),
     ]);
     index.releases[0].datasets[0].withdrawn =
@@ -731,7 +731,7 @@ fn test_pull_cli_named_withdrawn_and_bare_pull_acceptance() -> Result<()> {
     let stderr_named = String::from_utf8_lossy(&out_named.stderr);
     assert!(stderr_named.contains("2026-08-28") && stderr_named.contains("cached"));
     assert!(stderr_named.contains("current → releases/2026-08-28"));
-    assert!(stderr_named.contains("✖ 2026-08-28 (1.0.0) was withdrawn: roles table truncated at 65535 rows by a bad build"));
+    assert!(stderr_named.contains("✖ 2026-08-28 (0.2.0) was withdrawn: roles table truncated at 65535 rows by a bad build"));
     assert!(stderr_named.contains("Pull a valid release: ods pull"));
 
     // 2. bare ods pull --index ...
@@ -742,7 +742,7 @@ fn test_pull_cli_named_withdrawn_and_bare_pull_acceptance() -> Result<()> {
 
     assert_eq!(out_bare.status.code(), Some(0));
     let stderr_bare = String::from_utf8_lossy(&out_bare.stderr);
-    assert!(stderr_bare.contains("! 2026-08-28 (1.0.0) was withdrawn: roles table truncated at 65535 rows by a bad build"));
+    assert!(stderr_bare.contains("! 2026-08-28 (0.2.0) was withdrawn: roles table truncated at 65535 rows by a bad build"));
     assert!(stderr_bare.contains("Pulling 2026-07-31 instead"));
     assert!(stderr_bare.contains("2026-07-31") && stderr_bare.contains("cached"));
     assert!(stderr_bare.contains("current → releases/2026-07-31"));
@@ -818,7 +818,7 @@ fn test_pull_multi_mirror_combines_verified_layers_from_different_mirrors() -> R
     let tmp = TempDir::new().unwrap();
     let workspace = tmp.path().join("ods_data");
 
-    let fix = make_standard_4_file_fixture(tmp.path(), "2026-07-31", "1.0.1")?;
+    let fix = make_standard_4_file_fixture(tmp.path(), "2026-07-31", "0.2.1")?;
 
     let m1_base = "https://mirror1.example.com/v2/ods-data";
     let m2_base = "https://mirror2.example.com/v2/ods-data";
@@ -827,7 +827,7 @@ fn test_pull_multi_mirror_combines_verified_layers_from_different_mirrors() -> R
         "2026-07-31",
         "8151248DDC290F3AFFDABAE22D88E0BBD118947D948AB7BDD37E74088CFBA933",
         37983173,
-        &[("1.0.1", &fix.manifest_digest)],
+        &[("0.2.1", &fix.manifest_digest)],
     )]);
     remote_index.mirrors = vec![
         MirrorEntry { url: m1_base.to_string() },
