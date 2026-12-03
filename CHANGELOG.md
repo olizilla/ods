@@ -2,6 +2,15 @@
 
 All notable changes to the `ods` tool will be documented in this file.
 
+## [0.2.5] - 2026-12-03
+
+Builds dataset 0.2.0.
+
+### Fixed
+- Builds TRUD's 2026-11-27 release, which adds the role RO331, "PCC Pharmacy". `ods make` refuses a role with no curated
+  name in `data/role_names.json`.
+- The dataset workflow makes its workspace before fetching an archive from TRUD, which `ods trud pull` needs.
+
 ## [0.2.4] - 2026-10-22
 
 Builds dataset 0.2.0.
