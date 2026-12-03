@@ -25,7 +25,8 @@
 # Visibility is set in the package's settings, not here, and this script doesn't police it.
 #
 # One-time setup, in the package's settings on GitHub: under "Manage Actions access", give
-# olizilla/ods read access, so CI can pull the bundles.
+# olizilla/ods write access, so CI can pull the bundles, and cache a new release's archive itself
+# (build-dataset.yml's archive job, which runs this script).
 #
 # Restore a release from the registry, with NHS's four files under their own names in <dir>/trud:
 #   oras cp ghcr.io/olizilla/nhs-ods-xml:<date> --to-oci-layout <dir>:<date>

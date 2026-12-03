@@ -145,6 +145,7 @@ jobs:
           TRUD_API_KEY: ${{ secrets.TRUD_API_KEY }}
         run: |
           mapfile -t to_fetch <to_fetch.txt
+          mkdir -p "$RUNNER_TEMP/ws"  # ods makes an empty directory a workspace, and refuses one that isn't there
           for date in "${to_fetch[@]}"; do
             echo "::group::$date"
             ods trud pull "$date" -w "$RUNNER_TEMP/ws"
