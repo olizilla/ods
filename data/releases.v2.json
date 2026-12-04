@@ -19,6 +19,22 @@
   "releases": [
     {
       "source": {
+        "version": "2026-11-27",
+        "hash": "sha256:37a2d71714209926a6939053bb078c48c9e77b12cbe2005312860ad1abff72b4",
+        "bytes": 38321673
+      },
+      "datasets": [
+        {
+          "version": "2026-11-27_0.2.0",
+          "manifest_digest": "sha256:aae62f1d3f3b663dfd142a9c5cb2f1d911792f2a142cb760f22679f9892b533d",
+          "bytes": 29753243,
+          "tool_version": "0.2.5",
+          "tool_git_sha": "df51d469564d196d74c2de60624e8f012ebacbff"
+        }
+      ]
+    },
+    {
+      "source": {
         "version": "2026-10-30",
         "hash": "sha256:f9396b247692f288504fb0023419139f9de73b403997517723e977b9f5184e22",
         "bytes": 38243087
