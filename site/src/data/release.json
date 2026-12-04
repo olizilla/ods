@@ -1,24 +1,24 @@
 {
   "release": {
-    "date": "2026-09-25",
+    "date": "2026-11-27",
     "datasetVersion": "0.2.0",
-    "totalSizeBytes": 29604347,
-    "orgsRecordCount": 371569
+    "totalSizeBytes": 29753243,
+    "orgsRecordCount": 373249
   },
   "gpPractices": {
-    "total": 7940,
+    "total": 7934,
     "byCountry": [
       {
         "country": "ENGLAND",
-        "count": 6225
+        "count": 6222
       },
       {
         "country": "SCOTLAND",
-        "count": 1010
+        "count": 1009
       },
       {
         "country": "WALES",
-        "count": 400
+        "count": 398
       },
       {
         "country": "NORTHERN IRELAND",
@@ -38,18 +38,18 @@
   "files": [
     {
       "name": "orgs.parquet",
-      "records": 371569,
-      "sizeBytes": 16393148
+      "records": 373249,
+      "sizeBytes": 16484235
     },
     {
       "name": "relationships.parquet",
-      "records": 770509,
-      "sizeBytes": 7821937
+      "records": 772779,
+      "sizeBytes": 7858414
     },
     {
       "name": "roles.parquet",
-      "records": 530351,
-      "sizeBytes": 5071521
+      "records": 532709,
+      "sizeBytes": 5092853
     },
     {
       "name": "successions.parquet",
@@ -57,6 +57,6 @@
       "sizeBytes": 317741
     }
   ],
-  "provenance": "{\"name\":\"ods-data\",\"version\":\"2026-09-25_0.2.0\",\"licenses\":[{\"name\":\"OGL-UK-3.0\",\"path\":\"https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/\",\"title\":\"Open Government Licence v3.0\",\"attribution\":\"Contains information from NHS England, licensed under the current version of the Open Government Licence.\"}],\"contributors\":[{\"title\":\"NHS England\",\"roles\":[\"rightsHolder\"]},{\"title\":\"NHS TRUD\",\"roles\":[\"distributor\"]}],\"sources\":[{\"title\":\"NHS Organisation Data Service XML Data\",\"version\":\"2026-09-25\",\"path\":\"https://isd.digital.nhs.uk/trud/users/guest/filters/0/categories/5/items/341/releases\",\"hash\":\"sha256:ca0fee7512f593ada1fa9b95bf1372b41911167da463a98fecf33adfd86697e5\",\"bytes\":38138574}]}",
+  "provenance": "{\"name\":\"ods-data\",\"version\":\"2026-11-27_0.2.0\",\"licenses\":[{\"name\":\"OGL-UK-3.0\",\"path\":\"https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/\",\"title\":\"Open Government Licence v3.0\",\"attribution\":\"Contains information from NHS England, licensed under the current version of the Open Government Licence.\"}],\"contributors\":[{\"title\":\"NHS England\",\"roles\":[\"rightsHolder\"]},{\"title\":\"NHS TRUD\",\"roles\":[\"distributor\"]}],\"sources\":[{\"title\":\"NHS Organisation Data Service XML Data\",\"version\":\"2026-11-27\",\"path\":\"https://isd.digital.nhs.uk/trud/users/guest/filters/0/categories/5/items/341/releases\",\"hash\":\"sha256:37a2d71714209926a6939053bb078c48c9e77b12cbe2005312860ad1abff72b4\",\"bytes\":38321673}]}",
   "provenanceSql": "SELECT decode(value) FROM parquet_kv_metadata('orgs.parquet') WHERE decode(key) = 'datapackage'"
 }
