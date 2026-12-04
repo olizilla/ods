@@ -147,6 +147,90 @@ function errorResponse(pathname: string): Response {
   });
 }
 
+// RASL (https://dasl.ing/rasl.html): any blob here by its CID alone, as /.well-known/rasl/<cid>, a 307 to
+// the blob's /v2/<repository>/blobs/sha256:<hex> URL. A blob's SHA-256 is its CID's digest: a raw-codec DASL
+// CID (CIDv1, codec 0x55, SHA-256) names exactly the bytes an OCI digest does, manifests included.
+const RASL_PREFIX = '/.well-known/rasl/';
+const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
+
+/** The SHA-256 hex a raw-codec DASL CID names (`bafkrei…`), or null for anything else. */
+export function raslDigest(cid: string): string | null {
+  if (!/^b[a-z2-7]+$/.test(cid)) return null;
+  const bytes: number[] = [];
+  let bits = 0;
+  let value = 0;
+  for (const c of cid.slice(1)) {
+    value = (value << 5) | BASE32.indexOf(c);
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  const [version, codec, hash, length] = bytes;
+  if (bytes.length !== 36 || version !== 0x01 || codec !== 0x55 || hash !== 0x12 || length !== 0x20) return null;
+  return bytes.slice(4).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// The repositories under v2/ (each a prefix holding blobs/, nested ones such as parq-nhs/<dataset> too),
+// listed at most every five minutes per isolate: a new repository is found within that.
+let repositoryCache: { names: string[]; at: number } | null = null;
+
+export function clearRepositoryCache(): void {
+  repositoryCache = null;
+}
+
+async function listPrefixes(bucket: R2Bucket, prefix: string): Promise<string[]> {
+  const out: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({ prefix, delimiter: '/', cursor });
+    out.push(...page.delimitedPrefixes);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return out;
+}
+
+export async function repositories(bucket: R2Bucket): Promise<string[]> {
+  if (repositoryCache && Date.now() - repositoryCache.at < 300_000) return repositoryCache.names;
+  const names: string[] = [];
+  let level = ['v2/'];
+  for (let depth = 0; depth < 3 && level.length; depth++) {
+    const next: string[] = [];
+    for (const prefix of level) {
+      for (const child of await listPrefixes(bucket, prefix)) {
+        if (child.endsWith('/blobs/') || child.endsWith('/manifests/')) {
+          const name = prefix.slice('v2/'.length, -1);
+          if (name && !names.includes(name)) names.push(name);
+        } else {
+          next.push(child);
+        }
+      }
+    }
+    level = next;
+  }
+  repositoryCache = { names: names.sort(), at: Date.now() };
+  return repositoryCache.names;
+}
+
+async function rasl(cid: string, url: URL, bucket: R2Bucket): Promise<Response> {
+  const headers = new Headers(CORS_HEADERS);
+  const hex = raslDigest(cid);
+  if (!hex) {
+    headers.set('Content-Type', 'text/plain; charset=utf-8');
+    return new Response('Not a raw-codec DASL CID: see https://dasl.ing/cid.html\n', { status: 400, headers });
+  }
+  const names = await repositories(bucket);
+  const found = await Promise.all(names.map((name) => bucket.head(`v2/${name}/blobs/sha256/${hex}`)));
+  const at = names.find((_, i) => found[i]);
+  if (!at) return errorResponse(url.pathname);
+  // Which repository holds a blob can change (a mirror added or moved), so the redirect is cached for a day,
+  // not forever; the bytes it leads to are the CID's wherever they are.
+  headers.set('Location', `${url.origin}/v2/${at}/blobs/sha256:${hex}`);
+  headers.set('Cache-Control', 'public, max-age=86400');
+  return new Response(null, { status: 307, headers });
+}
+
 export interface NamedPathMatch {
   manifestTag: string;
   filename: string;
@@ -297,6 +381,11 @@ export default {
       const headers = new Headers(assetRes.headers);
       headers.set('Cache-Control', 'public, max-age=300');
       return new Response(assetRes.body, { status: assetRes.status, headers });
+    }
+
+    // RASL: a blob by its CID alone, from whichever repository here holds it
+    if (pathname.startsWith(RASL_PREFIX)) {
+      return rasl(pathname.slice(RASL_PREFIX.length), url, env.BUCKET);
     }
 
     // OCI V2 Ping endpoint
